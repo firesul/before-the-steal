@@ -28,6 +28,8 @@ const P = {
     /(?:dep[oó]sit\w+|pag\w+)[^.!?\n]{0,40}\boxxo/i,
   ],
   upfront_fee: [
+    /\b(?:paquete|env[ií]o|pedido)\b[^!?\n]{0,60}\b(?:detenid|retenid|no pudo entregarse)[^!?\n]{0,50}\b(?:pag(?:ar|ue|o|a)|cubr[ae]|deposit(?:ar|e|a))\b/i,
+    /\b(?:package|parcel|delivery|order)\b[^!?\n]{0,40}\b(?:on hold|held|stuck|could not be delivered|couldn[’']?t be delivered)\b[^!?\n]{0,50}\b(?:pay|fee)\b/i,
     /(?:pag\w+|dep[oó]sit\w+|transfier\w+)[^.!?\n]{0,60}\b(?:liberar|recibir|entregar|reclamar|comisi[oó]n|gastos|tr[aá]mite|env[ií]o|anticipo|aduana)/i,
     /(?:pay|send)[^.!?\n]{0,60}\b(?:release|receive|claim|fee|customs|processing|redeliver\w*)/i,
   ],
@@ -43,6 +45,8 @@ const P = {
     /(?:don'?t|do not|not to|never) (?:hang up|tell (?:anyone|my|your|the)|mention)|keep (?:it|this) (?:a )?secret/i,
   ],
   suspicious_link: [
+    /\b(?:pag\w+|abr\w+|entr[ae]\w*|clic)\b[^.!?\n]{0,30}\b(?:enlace|link|liga)\b/i,
+    /\b(?:pay|open|click|tap)\b[^.!?\n]{0,30}\blink\b/i,
     /\b(?:enlace|link|liga|c[oó]digo qr|qr code)\b/i,
     /https?:\/\/|\b[\w-]+\.(?:com|net|info|top|xyz|online|site|click)\b/i,
   ],

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { redact } from '../public/shared/redact.js';
 import { assessRisk } from '../src/risk.js';
 import { SIGNALS } from '../src/signals.js';
@@ -263,4 +264,15 @@ test('OpenRouter: does not wait when the free quota for the day is used up', asy
   const sleep = async () => assert.fail('should not wait');
   await assert.rejects(analyseOpenai(user('hola'), { service: 'openrouter', apiKey: 'k', fetchImpl: spent, sleep }), /per-day/);
   assert.equal(calls, 2);
+});
+
+test('without AI, every example offered on the page is high risk', async () => {
+  const down = async () => { throw new Error('down'); };
+  const page = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const examples = [...page.matchAll(/^ {6}'(.+)',$/gm)].map((m) => m[1]);
+  assert.equal(examples.length, 6);
+  for (const text of examples) assert.equal((await respond(user(text), { analyseImpl: down })).level, 'high', text);
+  for (const text of ['My package arrives tomorrow, I paid for it last week', 'Mi paquete llega mañana y ya lo pagué en la app']) {
+    assert.notEqual((await respond(user(text), { analyseImpl: down })).level, 'high', text);
+  }
 });
