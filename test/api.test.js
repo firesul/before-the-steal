@@ -19,6 +19,12 @@ test('answers a valid request', async () => {
   assert.ok(body.reply && body.steps.length);
 });
 
+test('tolerates a malformed state', async () => {
+  for (const state of [null, 'x', { signals: 'x' }, { signals: [null, 5, { id: 1 }], exposure: [7] }]) {
+    assert.equal((await post({ messages: [{ role: 'user', text: 'hola' }], state }, 'e')).status, 200);
+  }
+});
+
 test('rejects bad input', async () => {
   const bad = ['{', {}, { messages: [] }, { messages: [{ role: 'system', text: 'x' }] },
     { messages: [{ role: 'user', text: ' ' }] }, { messages: [{ role: 'user', text: 'x'.repeat(2001) }] },

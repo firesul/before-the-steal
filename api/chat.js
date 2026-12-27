@@ -32,10 +32,12 @@ function parse(body) {
   }
   if (messages.at(-1).role !== 'user') return null;
   const exposure = Array.isArray(body.state?.exposure) ? body.state.exposure.filter((x) => typeof x === 'string') : [];
+  const signals = Array.isArray(body.state?.signals)
+    ? body.state.signals.filter((s) => typeof s?.id === 'string' && typeof s?.evidence === 'string').slice(0, 20) : [];
   return {
     messages: messages.map(({ role, text }) => ({ role, text })),
     lang: body.lang === 'en' ? 'en' : 'es',
-    state: { level: body.state?.level, exposure },
+    state: { level: body.state?.level, exposure, signals },
   };
 }
 

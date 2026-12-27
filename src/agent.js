@@ -47,7 +47,7 @@ function guessLanguage(text, preferred) {
 
 /**
  * @param {{role: 'user'|'assistant', text: string}[]} messages
- * @param {{lang?: 'es'|'en', state?: {level?: string, exposure?: string[]}, analyseImpl?: typeof analyse}} [options]
+ * @param {{lang?: 'es'|'en', state?: {level?: string, exposure?: string[], signals?: {id: string, evidence: string}[]}, analyseImpl?: typeof analyse}} [options]
  */
 export async function respond(messages, { lang = 'es', state = {}, analyseImpl = analyse } = {}) {
   const transcript = messages.map((m) => ({ role: m.role, text: redact(m.text) }));
@@ -78,6 +78,13 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
     };
   }
 
+  // The AI reads the whole conversation again each time and can forget things it
+  // already found. Risk must not drop because of that: earlier signs stay, and
+  // "I already gave the code" is also checked with fixed rules.
+  reading.signals = keepSupported([...reading.signals, ...(state.signals ?? [])], userTexts);
+  const given = new Set([...reading.exposure, ...detectOffline(userTexts).exposure]);
+  reading.exposure = EXPOSURE_IDS.filter((id) => given.has(id));
+
   const { score, level } = assessRisk(reading.signals, reading);
   const t = TEXT[reading.lang];
   const steps = buildSteps({ ...reading, level });
@@ -106,7 +113,7 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
     steps,
     exposure: reading.exposure,
     mode,
-    state: { level, exposure: reading.exposure },
+    state: { level, exposure: reading.exposure, signals: reading.signals.map(({ id, evidence }) => ({ id, evidence })) },
   };
 }
 

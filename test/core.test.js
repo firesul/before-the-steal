@@ -174,3 +174,17 @@ test('OpenRouter: uses the slow model when the others stay busy', async () => {
   const out = await analyseOpenai(user('hola'), { service: 'openrouter', apiKey: 'k', fetchImpl, sleep: async () => {} });
   assert.equal(out.model, slow);
 });
+
+test('risk does not drop when the AI forgets what it already found', async () => {
+  const first = await respond(user('Me llamó el banco y me pide el código'), {
+    analyseImpl: ai({ signals: [{ id: 'asks_code', evidence: 'me pide el código' }] }),
+  });
+  const messages = [...user('Me llamó el banco y me pide el código'), { role: 'assistant', text: first.reply }, ...user('Ay no, ya le di el código')];
+  const second = await respond(messages, { state: first.state, analyseImpl: ai({ enough_info: true }) });
+  assert.equal(second.level, 'high');
+  assert.deepEqual(second.exposure, ['shared_code']);
+  assert.match(second.steps[0], /banco/);
+  // A made-up earlier sign is still dropped.
+  const fake = await respond(user('Hola'), { state: { signals: [{ id: 'asks_code', evidence: 'dame el código' }] }, analyseImpl: ai() });
+  assert.equal(fake.signals.length, 0);
+});
