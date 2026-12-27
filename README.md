@@ -23,11 +23,18 @@ found, and what to do right now, including when you have already paid or shared 
 If the AI is down or out of quota, a small set of offline rules answers instead and the
 page says so.
 
-```
-browser (redact) -> api/chat.js -> src/agent.js -> src/ai.js        what is happening?
-                                              |-> src/risk.js      how serious is it?
-                                              |-> src/advice.js    what should they do?
-                                              '-> src/rules.js     fallback without AI
+```mermaid
+flowchart TD
+    U([What the user writes]) --> R["Remove private data<br/>redact.js, in the browser and on the server"]
+    R --> C[api/chat.js] --> A[src/agent.js]
+    A --> AI["AI finds warning signs, with quotes<br/>src/ai.js"]
+    AI -. "down or out of quota" .-> OFF["Offline rules<br/>src/rules.js"]
+    AI --> Q{"Is the quote in<br/>the user's words?"}
+    OFF --> Q
+    Q -- no --> D[Sign dropped]
+    Q -- yes --> K["Fixed weights decide the risk<br/>src/risk.js"]
+    K --> S["Hand-written safety steps<br/>src/advice.js"]
+    S --> O([Risk level, reasons, what to do now])
 ```
 
 `src/agent.js` knows nothing about the web page, so the same agent can answer a phone line.
