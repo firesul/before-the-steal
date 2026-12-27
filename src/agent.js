@@ -45,6 +45,14 @@ function guessLanguage(text, preferred) {
   return es === en ? preferred : es > en ? 'es' : 'en';
 }
 
+/** The model sometimes answers in the other language: drop that sentence. */
+export function inLanguage(text, lang) {
+  const es = (text.match(SPANISH_HINT) ?? []).length;
+  const en = (text.match(ENGLISH_HINT) ?? []).length;
+  const [own, other] = lang === 'es' ? [es, en] : [en, es];
+  return other >= own + 2 ? '' : text;
+}
+
 /**
  * @param {{role: 'user'|'assistant', text: string}[]} messages
  * @param {{lang?: 'es'|'en', state?: {level?: string, exposure?: string[], signals?: {id: string, evidence: string}[]}, analyseImpl?: typeof analyse}} [options]
@@ -57,16 +65,17 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
   let reading;
   try {
     const raw = await analyseImpl(transcript);
+    const language = raw.language === 'en' ? 'en' : 'es';
     reading = {
-      lang: raw.language === 'en' ? 'en' : 'es',
+      lang: language,
       onTopic: raw.on_topic !== false,
       signals: keepSupported(raw.signals ?? [], userTexts),
       exposure: EXPOSURE_IDS.filter((id) => (raw.exposure ?? []).includes(id)),
       exposureKnown: Boolean(raw.exposure_known),
       verifiedIndependently: Boolean(raw.verified_independently),
       enoughInfo: Boolean(raw.enough_info),
-      answer: cleanAnswer(raw.answer),
-      question: cleanAnswer(raw.question),
+      answer: inLanguage(cleanAnswer(raw.answer), language),
+      question: inLanguage(cleanAnswer(raw.question), language),
     };
   } catch (error) {
     console.error('[agent] AI unavailable, using offline rules:', error.message);

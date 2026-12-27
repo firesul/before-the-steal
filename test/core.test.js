@@ -4,6 +4,7 @@ import { redact } from '../public/shared/redact.js';
 import { assessRisk } from '../src/risk.js';
 import { SIGNALS } from '../src/signals.js';
 import { respond, keepSupported, cleanAnswer } from '../src/agent.js';
+import { detectOffline } from '../src/rules.js';
 import { analyse } from '../src/gemini.js';
 import { analyse as analyseOpenai, SERVICES } from '../src/openai-style.js';
 
@@ -208,4 +209,26 @@ test('an honest "never share this code" message is not treated as a request', as
   }
   const both = await respond(user('Dice que no le diga a nadie. Me pide el código.'), { analyseImpl: ai() });
   assert.equal(both.level, 'high');
+});
+
+test('a sentence in the wrong language is dropped, the rest stays', async () => {
+  const text = 'A man called from my bank and wants the code I just got';
+  const signals = [{ id: 'asks_code', evidence: 'wants the code I just got' }];
+  const out = await respond(user(text), { lang: 'en', analyseImpl: ai({ language: 'en', signals, question: '',
+    answer: 'Lamento que haya recibido una llamada así, estas situaciones confunden a mucha gente.' }) });
+  assert.equal(out.level, 'high');
+  assert.doesNotMatch(out.reply, /Lamento/);
+  assert.match(out.reply, /^This has strong signs of a scam/);
+  for (const [lang, ok] of [['es', 'Siento que te haya pasado, le ocurre a mucha gente.'], ['es', 'Te entiendo.'], ['en', "I'm sorry this happened, these calls trick many people."]]) {
+    assert.equal((await respond(user('hola'), { lang, analyseImpl: ai({ language: lang, answer: ok }) })).reply.startsWith(ok), true, ok);
+  }
+});
+
+test('the rules catch "send us your password" and "pass me the code"', () => {
+  const ids = (text) => detectOffline([text]).signals.map((s) => s.id);
+  for (const text of ['mándanos tu contraseña hoy o pierdes tu dinero', 'send us your password today', 'envíame el NIP de tu tarjeta']) assert.ok(ids(text).includes('asks_credentials'), text);
+  for (const text of ['pásame el código que te llegó', 'mándame el código', 'díctame el código']) assert.ok(ids(text).includes('asks_code'), text);
+  for (const text of ['no nos mandes tu contraseña ni tu código', 'Never send us your password', 'me mandaron un correo para cambiar mi contraseña']) {
+    assert.ok(!ids(text).some((id) => id === 'asks_credentials' || id === 'asks_code'), text);
+  }
 });

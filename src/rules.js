@@ -5,11 +5,13 @@
 const P = {
   asks_code: [
     /(?:dame|d[aá]me|dar|diga|dile|digas|env[ií]\w*|mand\w+|comp[aá]rt\w+|pas[ae]\w*|dict\w+|pid\w+|piden|solicit\w+|necesit\w+)[^.!?\n]{0,40}\bc[oó]digo/i,
+    /(?:m[aá]nd[ae]|p[aá]s[ae]|d[ií]ct[ae]|comp[aá]rt[ae]|d[ií]g[ae]|env[ií][ae])(?:me|nos)\b[^.!?\n]{0,40}\bc[oó]digo/i,
     /(?:give|tell|read|send|share|text|ask\w*|want\w*|need\w*)[^.!?\n]{0,40}\b(?:code|otp)\b/i,
   ],
   asks_credentials: [
-    /(?:dame|dar|diga|env[ií]\w*|pid\w+|piden|solicit\w+|confirm\w+|necesit\w+)[^.!?\n]{0,50}\b(?:contrase[nñ]a|nip|cvv|n[uú]mero de (?:mi |tu |la )?tarjeta|datos de (?:mi |tu |la )?tarjeta)/i,
-    /(?:give|tell|ask\w*|want\w*|need\w*|confirm\w*)[^.!?\n]{0,50}\b(?:password|pin|cvv|card (?:number|details)|social security)/i,
+    /\b(?:dame|dar|diga|env[ií]\w*|pid\w+|piden|solicit\w+|confirm\w+|necesit\w+)[^.!?\n]{0,50}\b(?:contrase[nñ]a|nip|cvv|n[uú]mero de (?:mi |tu |la )?tarjeta|datos de (?:mi |tu |la )?tarjeta)/i,
+    /(?:m[aá]nd[ae]|p[aá]s[ae]|d[ií]ct[ae]|comp[aá]rt[ae]|d[ií]g[ae]|env[ií][ae])(?:me|nos)\b[^.!?\n]{0,50}\b(?:contrase[nñ]a|nip|cvv|n[uú]mero de (?:mi |tu |la )?tarjeta|datos de (?:mi |tu |la )?tarjeta)/i,
+    /(?:give|tell|(?:send|share|text|read) (?:me|us|them)|ask\w*|want\w*|need\w*|confirm\w*)[^.!?\n]{0,50}\b(?:password|pin|cvv|card (?:number|details)|social security)/i,
   ],
   remote_access: [
     /anydesk|teamviewer|quick ?support|rustdesk/i,
@@ -75,7 +77,7 @@ const VERIFIED = [
 ];
 
 // "Never share this code" is what honest messages say, not a request for it.
-const WARNING = /\b(?:no|nunca|jam[aá]s|never|not|don[’']?t|won[’']?t)\s+(?:[\p{L}’']+\s+){0,3}?(?:compart\w*|d[eé]s?|dig\w+|env[ií]\w+|ped\w+|pid\w+|solicit\w+|share|give|tell|send|read|ask)(?![\p{L}])[^.!?\n]{0,60}/giu;
+const WARNING = /\b(?:no|nunca|jam[aá]s|never|not|don[’']?t|won[’']?t)\s+(?:[\p{L}’']+\s+){0,3}?(?:compart\w*|d[eé]s?|dig\w+|env[ií]\w+|m[aá]nd\w+|p[aá]s[ae]\w*|d[ií]ct\w+|ped\w+|pid\w+|solicit\w+|share|give|tell|send|read|ask)(?![\p{L}])[^.!?\n]{0,60}/giu;
 
 const firstMatch = (patterns, text) => {
   for (const pattern of patterns) {
