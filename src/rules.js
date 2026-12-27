@@ -1,0 +1,100 @@
+// Offline detector. Used only when the AI is unreachable or out of quota, so a
+// frightened person still gets an answer. It is deliberately simple; the AI is
+// the main detector because it understands context.
+
+const P = {
+  asks_code: [
+    /(?:dame|d[aá]me|dar|diga|dile|digas|env[ií]\w*|mand\w+|comp[aá]rt\w+|pas[ae]\w*|dict\w+|pid\w+|piden|solicit\w+|necesit\w+)[^.!?\n]{0,40}\bc[oó]digo/i,
+    /(?:give|tell|read|send|share|text|ask\w*|want\w*|need\w*)[^.!?\n]{0,40}\b(?:code|otp)\b/i,
+  ],
+  asks_credentials: [
+    /(?:dame|dar|diga|env[ií]\w*|pid\w+|piden|solicit\w+|confirm\w+|necesit\w+)[^.!?\n]{0,50}\b(?:contrase[nñ]a|nip|cvv|n[uú]mero de (?:mi |tu |la )?tarjeta|datos de (?:mi |tu |la )?tarjeta)/i,
+    /(?:give|tell|ask\w*|want\w*|need\w*|confirm\w*)[^.!?\n]{0,50}\b(?:password|pin|cvv|card (?:number|details)|social security)/i,
+  ],
+  remote_access: [
+    /anydesk|teamviewer|quick ?support|rustdesk/i,
+    /(?:instal\w+|descarg\w+)[^.!?\n]{0,40}\b(?:app|aplicaci[oó]n|programa)/i,
+    /compart\w+[^.!?\n]{0,20}\bpantalla/i,
+    /(?:install|download)[^.!?\n]{0,40}\b(?:app|program|software)|share (?:my|your) screen|remote access/i,
+  ],
+  safe_account: [
+    /cuenta (?:segura|de seguridad|protegida)/i,
+    /(?:safe|secure|protected) account/i,
+  ],
+  untraceable_payment: [
+    /tarjetas? de regalo|gift ?cards?|bitcoin|cripto|crypto|usdt|western union|wire transfer|zelle/i,
+    /(?:dep[oó]sit\w+|pag\w+)[^.!?\n]{0,40}\boxxo/i,
+  ],
+  upfront_fee: [
+    /(?:pag\w+|dep[oó]sit\w+|transfier\w+)[^.!?\n]{0,60}\b(?:liberar|recibir|entregar|reclamar|comisi[oó]n|gastos|tr[aá]mite|env[ií]o|anticipo|aduana)/i,
+    /(?:pay|send)[^.!?\n]{0,60}\b(?:release|receive|claim|fee|customs|processing|redeliver\w*)/i,
+  ],
+  family_emergency: [
+    /(?:soy|dice que es|dijo ser|es)\s+(?:tu|mi|su)\s+(?:hij[oa]|niet[oa]|sobrin[oa]|prim[oa]|herman[oa]|t[ií][oa]|mam[aá]|pap[aá])/i,
+    /(?:tenemos|secuestr\w+|accidente|detenid[oa])[^.!?\n]{0,40}\b(?:hij[oa]|niet[oa]|familiar|sobrin[oa]|herman[oa])/i,
+    /(?:hij[oa]|niet[oa]|sobrin[oa]|herman[oa])[^.!?\n]{0,60}\b(?:accidente|detenid[oa]|secuestr\w+|n[uú]mero nuevo|cambi[oó] de n[uú]mero)/i,
+    /(?:grandson|granddaughter|son|daughter|nephew|niece)[^.!?\n]{0,60}\b(?:accident|jail|arrested|bail|kidnapp\w+|new number)/i,
+  ],
+  secrecy: [
+    /no (?:le )?(?:cuelgue\w*|digas?|cuentes?|comentes?|colgar)/i,
+    /(?:don'?t|do not|not to|never) (?:hang up|tell (?:anyone|my|your|the)|mention)|keep (?:it|this) (?:a )?secret/i,
+  ],
+  suspicious_link: [
+    /\b(?:enlace|link|liga|c[oó]digo qr|qr code)\b/i,
+    /https?:\/\/|\b[\w-]+\.(?:com|net|info|top|xyz|online|site|click)\b/i,
+  ],
+  too_good: [
+    /(?:gan[eé]|ganaste|ganado|premio|sorteo|rendimiento\w* garantizad\w+|duplic\w+ (?:tu|mi) dinero|ganar \$?\d+)/i,
+    /(?:won|winner|prize|lottery|guaranteed returns?|double (?:my|your) money)/i,
+  ],
+  threat: [
+    /(?:arrest\w+|demanda\w*|c[aá]rcel|embarg\w+|bloque\w+|cancel\w+|suspend\w+|cortar\w*|orden de aprehensi[oó]n|publicar\w*)/i,
+    /(?:arrest\w*|lawsuit|sue|jail|deport\w*|suspend\w*|blocked|locked|shut off|warrant)/i,
+  ],
+  urgency: [
+    /(?:urgente|urge|inmediat\w+|ahora mismo|de inmediato|en \d+ (?:minutos|horas)|hoy mismo|[uú]ltima oportunidad)/i,
+    /(?:urgent\w*|immediately|right now|within \d+ (?:minutes|hours)|act now|last chance)/i,
+  ],
+  impersonation: [
+    /(?:(?:me )?(?:llam[oó]|llamaron|escribi[oó]|escribieron|lleg[oó]|hablaron)|dicen? (?:que )?(?:son|ser|es))[^.!?\n]{0,60}\b(?:banco|bbva|banamex|santander|banorte|hsbc|sat|imss|cfe|telmex|polic[ií]a|fiscal[ií]a|correos|dhl|fedex|estafeta|amazon|mercado ?libre|microsoft)/i,
+    /(?:called|texted|emailed|call from|text from|message from|claim\w*|says? (?:he|she|they)[^.!?\n]{0,10})[^.!?\n]{0,60}\b(?:bank|irs|social security|police|usps|ups|fedex|dhl|amazon|microsoft|apple|chase|wells fargo|medicare)/i,
+  ],
+};
+
+const EXPOSURE = {
+  paid: [/\b(?:ya )?(?:pagu[eé]|transfer[ií]|deposit[eé]|(?:le|les) (?:mand[eé]|envi[eé]) (?:el )?dinero)\b/i, /\bI (?:already )?(?:paid|sent (?:them |him |her )?(?:the )?(?:money|\$))/i],
+  shared_code: [/\b(?:ya )?(?:(?:le|les) )?(?:di|dije|mand[eé]|pas[eé]|envi[eé]) (?:el|un|mi) c[oó]digo/i, /\bI (?:already )?(?:gave|told|read|sent|shared)[^.!?\n]{0,20}\bcode/i],
+  shared_credentials: [/\b(?:(?:le|les) )?(?:di|dije|puse|escrib[ií]|met[ií]) (?:mi|mis|la|los|el)[^.!?\n]{0,20}\b(?:contrase[nñ]a|nip|tarjeta|cvv)/i, /\bI (?:already )?(?:gave|entered|typed|shared)[^.!?\n]{0,25}\b(?:password|pin|card|cvv)/i],
+  installed_app: [/\b(?:ya )?(?:instal[eé]|descargu[eé]|compart[ií] (?:mi |la )?pantalla)/i, /\bI (?:already )?(?:installed|downloaded|shared my screen)/i],
+  shared_personal: [/\b(?:(?:le|les) )?(?:di|mand[eé]|envi[eé])[^.!?\n]{0,20}\b(?:ine|curp|direcci[oó]n|credencial|pasaporte)/i, /\bI (?:already )?(?:gave|sent)[^.!?\n]{0,25}\b(?:id|license|passport|address|ssn)\b/i],
+};
+
+const VERIFIED = [
+  /(?:yo|les?) (?:llam[eé]|marqu[eé])[^.!?\n]{0,60}\b(?:reverso|atr[aá]s de (?:mi|la) tarjeta|n[uú]mero oficial|app oficial)/i,
+  /I called[^.!?\n]{0,60}\b(?:back of my card|official (?:number|app))/i,
+];
+
+const firstMatch = (patterns, text) => {
+  for (const pattern of patterns) {
+    const m = text.match(pattern);
+    if (m) return m[0].trim();
+  }
+  return null;
+};
+
+/** @param {string[]} userTexts messages written by the user, oldest first */
+export function detectOffline(userTexts) {
+  const text = userTexts.join('\n');
+  const signals = [];
+  for (const [id, patterns] of Object.entries(P)) {
+    const evidence = firstMatch(patterns, text);
+    if (evidence) signals.push({ id, evidence });
+  }
+  const exposure = Object.keys(EXPOSURE).filter((id) => firstMatch(EXPOSURE[id], text));
+  return {
+    signals,
+    exposure,
+    verifiedIndependently: VERIFIED.some((p) => p.test(text)),
+    enoughInfo: false,
+  };
+}

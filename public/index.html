@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Before the Steal</title>
+  <meta name="description" content="¿Te llegó una llamada o un mensaje raro? Cuéntamelo antes de hacer nada.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><img src="/icon.svg" alt="" width="36" height="36">Before the Steal</a>
+    <div class="tools">
+      <button type="button" id="speak" class="tool" aria-pressed="false"></button>
+      <button type="button" id="lang" class="tool"></button>
+    </div>
+  </header>
+
+  <main class="layout" data-level="unknown">
+    <section class="chat" aria-labelledby="title">
+      <div class="intro" id="intro">
+        <h1 id="title"></h1>
+        <p id="lead"></p>
+        <div class="examples" id="examples"></div>
+      </div>
+      <ol class="messages" id="messages" aria-live="polite"></ol>
+      <p class="mode" id="mode" role="status" hidden></p>
+      <a class="jump" id="jump" href="#panel" hidden></a>
+      <form class="composer" id="form">
+        <label class="sr" for="text" id="text-label"></label>
+        <textarea id="text" rows="2" maxlength="2000" required></textarea>
+        <button type="submit" id="send"></button>
+      </form>
+      <p class="privacy" id="privacy"></p>
+    </section>
+
+    <aside class="panel" id="panel" aria-labelledby="verdict" hidden>
+      <div class="verdict">
+        <p class="eyebrow" id="verdict-eyebrow"></p>
+        <h2 id="verdict"></h2>
+        <div class="meter" id="meter" role="meter" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+      </div>
+      <div id="steps-block">
+        <h3 id="steps-title"></h3>
+        <ol class="steps" id="steps"></ol>
+      </div>
+      <div id="signals-block">
+        <h3 id="signals-title"></h3>
+        <ul class="signals" id="signals"></ul>
+      </div>
+      <div>
+        <h3 id="contacts-title"></h3>
+        <ul class="contacts" id="contacts"></ul>
+      </div>
+      <button type="button" class="restart" id="restart"></button>
+    </aside>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

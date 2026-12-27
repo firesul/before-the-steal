@@ -1,0 +1,67 @@
+# Before the Steal
+
+**Got a strange call or message? Check it before you pay, reply or share anything.**
+
+Before the Steal is a bilingual Spanish/English assistant for people who
+think they may be talking to a scammer, especially older adults. You describe what is
+happening in your own words. It tells you how risky it looks, which warning signs it
+found, and what to do right now, including when you have already paid or shared a code.
+
+## How it works
+
+1. **Private data is removed first.** Codes, passwords, card and phone numbers, emails
+   and IDs are stripped in the browser, and again on the server, before the AI sees them.
+2. **The AI reads the conversation** and returns structured data: which of 13 warning
+   signs are present, an exact quote for each one, and what the person has already given away.
+3. **Every sign needs proof.** If the quote is not in what the user wrote, the sign is dropped.
+4. **Plain code decides the risk.** Fixed weights turn the signs into a score. Some
+   requests, such as asking for a verification code, are always high risk.
+5. **Safety steps are written by hand.** The AI only adds a short sentence and a question.
+   It is told not to give advice, and text with a link, a phone number or a phrase like
+   "it is safe" is thrown away.
+
+If the AI is down or out of quota, a small set of offline rules answers instead and the
+page says so.
+
+```
+browser (redact) -> api/chat.js -> src/agent.js -> src/ai.js        what is happening?
+                                              |-> src/risk.js      how serious is it?
+                                              |-> src/advice.js    what should they do?
+                                              '-> src/rules.js     fallback without AI
+```
+
+`src/agent.js` knows nothing about the web page, so the same agent can answer a phone line.
+
+## Run it
+
+Needs Node.js 22 or newer. There are no packages to install.
+
+1. Copy `.env.example` to `.env.local` and add one free key, from
+   [Google AI Studio](https://aistudio.google.com/apikey) (Gemini),
+   [Groq](https://console.groq.com/keys) (gpt-oss) or
+   [OpenRouter](https://openrouter.ai/settings/keys) (free open models).
+   If several are set, the first in that order is used.
+2. Run `npm run dev` and open http://localhost:3000
+
+## Check it
+
+| Command | What it does |
+|---|---|
+| `npm test` | Unit tests. No key or network needed. |
+| `npm run eval` | Runs 26 realistic cases (16 scams, 10 legitimate) through the AI. Add `-- --quick` for half of them. |
+| `npm run eval:offline` | The same cases using only the fallback rules. |
+
+The cases were written by hand for this project. They are useful for catching
+regressions, not as a measure of real-world accuracy.
+
+## Limits
+
+Before the Steal gives guidance and can be wrong. It does not replace your bank or the police.
+The free AI plans allow few requests per minute or day; past that, the offline rules answer.
+Groq says it does not keep requests by default, but may log them for up to 30 days to
+troubleshoot or investigate abuse. On Gemini's free tier, Google may use the redacted
+text to improve its products. On OpenRouter it depends on who hosts each free model.
+
+## License
+
+MIT

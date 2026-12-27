@@ -1,0 +1,15 @@
+{
+  "name": "before-the-steal",
+  "version": "0.1.0",
+  "description": "Bilingual anti-scam assistant: tell it about a suspicious call or message and it tells you what to do.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env.local scripts/dev.js",
+    "test": "node --test \"test/*.test.js\"",
+    "eval": "node --env-file-if-exists=.env.local scripts/eval.js",
+    "eval:offline": "node scripts/eval.js --offline"
+  }
+}

@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { redact } from '../public/shared/redact.js';
+import { assessRisk } from '../src/risk.js';
+import { SIGNALS } from '../src/signals.js';
+import { respond, keepSupported, cleanAnswer } from '../src/agent.js';
+import { analyse } from '../src/gemini.js';
+import { analyse as analyseOpenai, SERVICES } from '../src/openai-style.js';
+
+const ai = (over = {}) => async () => ({
+  language: 'es', on_topic: true, signals: [], exposure: [], exposure_known: false,
+  verified_independently: false, enough_info: false, answer: 'Te entiendo.', question: '¿Qué te pidieron?', ...over,
+});
+const user = (text) => [{ role: 'user', text }];
+
+test('redact removes secrets', () => {
+  const cases = [
+    ['mi código es 482913', '482913'],
+    ['el codigo que me llego: 48 29 13', '48 29 13'],
+    ['my PIN is 1234', '1234'],
+    ['the code was 773-201', '773-201'],
+    ['tarjeta 4152 3137 0000 1234', '4152'],
+    ['CLABE 012180001234567897', '012180001234567897'],
+    ['llámame al 646 123 4567', '4567'],
+    ['+52 1 646 123 4567', '4567'],
+    ['escribe a ana.perez@gmail.com', 'ana.perez'],
+    ['mi contraseña es Gatito22', 'Gatito22'],
+    ['password: hunter2', 'hunter2'],
+    ['CURP PEGA800101HBCRRN09', 'PEGA800101'],
+    ['SSN 123-45-6789', '6789'],
+  ];
+  for (const [input, secret] of cases) assert.ok(!redact(input).includes(secret), `${input} -> ${redact(input)}`);
+});
+
+test('redact keeps what matters for the analysis', () => {
+  for (const text of ['me piden $20,000 pesos hoy', 'pay $3,200 within 30 minutes', 'cita el jueves a las 4', 'me piden mi contraseña']) {
+    assert.equal(redact(text), text);
+  }
+});
+
+test('any critical sign is high risk, even on a verified call', () => {
+  for (const [id, s] of Object.entries(SIGNALS)) {
+    if (s.critical) assert.equal(assessRisk([{ id }], { verifiedIndependently: true }).level, 'high', id);
+  }
+});
+
+test('risk levels', () => {
+  assert.equal(assessRisk([]).level, 'unknown');
+  assert.equal(assessRisk([], { enoughInfo: true }).level, 'low');
+  assert.equal(assessRisk([{ id: 'suspicious_link' }]).level, 'caution');
+  assert.equal(assessRisk([{ id: 'suspicious_link' }, { id: 'suspicious_link' }]).score, 40);
+  assert.equal(assessRisk([{ id: 'impersonation' }, { id: 'threat' }, { id: 'urgency' }]).level, 'high');
+  assert.equal(assessRisk([{ id: 'impersonation' }, { id: 'urgency' }], { verifiedIndependently: true }).level, 'low');
+  const all = assessRisk(Object.keys(SIGNALS).map((id) => ({ id })));
+  assert.ok(all.score <= 100);
+});
+
+test('signs without a real quote are dropped', () => {
+  const kept = keepSupported([
+    { id: 'asks_code', evidence: 'ME PIDEN el código' },
+    { id: 'threat', evidence: 'te van a arrestar' },
+    { id: 'made_up', evidence: 'me piden' },
+    { id: 'urgency', evidence: '' },
+  ], ['Me piden el codigo, por favor']);
+  assert.deepEqual(kept.map((s) => s.id), ['asks_code']);
+});
+
+test('the AI can never vouch for a contact or add contact details', () => {
+  for (const bad of ['Tranquila, es seguro.', 'It is safe to continue.', 'Llama al 55 1234 5678.', 'Entra a banco-seguro.com', 'You can trust them.']) {
+    assert.equal(cleanAnswer(bad), '', bad);
+  }
+  for (const good of ['Entiendo, suena preocupante.', 'Eso no es seguro.', "That is not safe."]) assert.equal(cleanAnswer(good), good);
+});
+
+test('high risk: verdict, spoken step and the exposure question', async () => {
+  const r = await respond(user('Me llamaron del banco y me piden el código'), {
+    analyseImpl: ai({ signals: [{ id: 'asks_code', evidence: 'me piden el código' }] }),
+  });
+  assert.equal(r.level, 'high');
+  assert.match(r.reply, /señales fuertes de fraude/);
+  assert.match(r.reply, /No compartas ningún código/);
+  assert.match(r.reply, /¿Ya les diste/);
+});
+
+test('the verdict is not repeated while nothing changes', async () => {
+  const analyseImpl = ai({ signals: [{ id: 'asks_code', evidence: 'me piden el código' }], exposure_known: true });
+  const first = await respond(user('me piden el código'), { analyseImpl });
+  const second = await respond(user('me piden el código'), { analyseImpl, state: first.state });
+  assert.equal(second.reply, 'Te entiendo.');
+});
+
+test('someone who already paid hears the bank step first', async () => {
+  const r = await respond(user('ya les pagué'), { analyseImpl: ai({ exposure: ['paid'] }) });
+  assert.match(r.steps[0], /Llama ahora a tu banco/);
+  assert.match(r.reply, /Llama ahora a tu banco/);
+});
+
+test('secrets never reach the AI', async () => {
+  let seen;
+  await respond(user('mi código es 482913 y mi tarjeta 4152313700001234'), {
+    analyseImpl: async (transcript) => { seen = JSON.stringify(transcript); return ai()(); },
+  });
+  assert.ok(!seen.includes('482913') && !seen.includes('4152'));
+});
+
+test('falls back to rules when the AI fails, in the language of the user', async () => {
+  const analyseImpl = async () => { throw new Error('quota'); };
+  const log = console.error; console.error = () => {};
+  const en = await respond(user('My bank called and they want the code I just got'), { analyseImpl, lang: 'es' });
+  const es = await respond(user('Me piden el código que me llegó'), { analyseImpl, lang: 'en' });
+  console.error = log;
+  assert.equal(en.mode, 'offline'); assert.equal(en.lang, 'en'); assert.equal(en.level, 'high');
+  assert.equal(es.lang, 'es'); assert.equal(es.level, 'high');
+});
+
+test('Gemini: request is not stored, thoughts are ignored, second model is tried', async () => {
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    if (calls.length === 1) return new Response('quota', { status: 429 });
+    return Response.json({ steps: [
+      { type: 'thought', content: [{ type: 'text', text: 'hmm' }] },
+      { type: 'model_output', content: [{ type: 'text', text: '{"language":"es"}' }] },
+    ] });
+  };
+  const out = await analyse(user('hola'), { apiKey: 'test', fetchImpl });
+  assert.equal(out.language, 'es');
+  assert.equal(calls.length, 2);
+  assert.notEqual(calls[0].model, calls[1].model);
+  assert.ok(calls.every((c) => c.store === false));
+});
+
+for (const service of Object.keys(SERVICES)) test(`${service}: strict closed schema, key only in the header, second model is tried`, async () => {
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
+    calls.push({ body: JSON.parse(init.body), raw: init.body, auth: init.headers.Authorization });
+    if (calls.length === 1) return new Response('quota', { status: 429 });
+    return Response.json({ choices: [{ message: { content: '{"language":"es"}' } }] });
+  };
+  const out = await analyseOpenai(user('hola'), { service, apiKey: 'test-key', fetchImpl });
+  assert.equal(out.language, 'es');
+  assert.notEqual(calls[0].body.model, calls[1].body.model);
+  const { strict, schema } = calls[0].body.response_format.json_schema;
+  assert.equal(strict, true);
+  for (const node of [schema, schema.properties.signals.items]) {
+    assert.equal(node.additionalProperties, false);
+    assert.deepEqual([...node.required].sort(), Object.keys(node.properties).sort());
+  }
+  assert.ok(calls.every((c) => c.auth === 'Bearer test-key' && !c.raw.includes('test-key')));
+  await assert.rejects(analyseOpenai(user('hola'), { service, apiKey: 'k', fetchImpl: async () => new Response('x', { status: 429 }), sleep: async () => {} }), /answered 429/);
+});
+
+test('OpenRouter: waits and tries again while busy, but not on other errors', async () => {
+  let calls = 0;
+  const pauses = [];
+  const sleep = async (ms) => { pauses.push(ms); };
+  const busy = async () => (++calls <= 2 ? new Response('busy', { status: 429 })
+    : Response.json({ choices: [{ message: { content: '{"language":"en"}' } }] }));
+  const out = await analyseOpenai(user('hi'), { service: 'openrouter', apiKey: 'k', fetchImpl: busy, sleep });
+  assert.equal(out.language, 'en');
+  assert.deepEqual(pauses, [2000]);
+  calls = 0;
+  const denied = async () => { calls += 1; return new Response('no', { status: 401 }); };
+  await assert.rejects(analyseOpenai(user('hi'), { service: 'openrouter', apiKey: 'k', fetchImpl: denied, sleep }), /answered 401/);
+  assert.equal(calls, 2);
+});
