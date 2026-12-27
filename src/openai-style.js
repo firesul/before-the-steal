@@ -19,7 +19,9 @@ export const SERVICES = {
       { model: 'z-ai/glm-5.3:free', timeoutMs: 15_000 },
     ],
     // Free models are often busy for a few seconds and say so at once: try again.
-    retryAfterMs: [2000, 4000],
+    retryAfterMs: [1500, 3000, 5000],
+    // Slow, about 20 seconds, but still better than answering without AI.
+    lastResort: { model: 'particle-ai/particle-1:free', timeoutMs: 30_000 },
     // Only use hosts that honour the JSON schema.
     extra: { reasoning: { effort: 'low', exclude: true }, max_tokens: 4000, provider: { require_parameters: true } },
   },
@@ -59,7 +61,7 @@ async function callModel(service, { model, timeoutMs }, transcript, apiKey, fetc
 
 /** Ask one of SERVICES to read the transcript. Throws if every model fails. */
 export async function analyse(transcript, { service, apiKey, fetchImpl = fetch, sleep = setTimeout }) {
-  const { models, retryAfterMs = [] } = SERVICES[service];
+  const { models, retryAfterMs = [], lastResort } = SERVICES[service];
   let errors;
   for (const pause of [0, ...retryAfterMs]) {
     if (pause) await sleep(pause);
@@ -72,6 +74,14 @@ export async function analyse(transcript, { service, apiKey, fetchImpl = fetch, 
       }
     }
     if (!errors.every((message) => message.includes('answered 429'))) break;
+  }
+  // A rejected key or request would fail here too, so only try it when busy or slow.
+  if (lastResort && !errors.some((message) => /answered 4(?!29)/.test(message))) {
+    try {
+      return await callModel(SERVICES[service], lastResort, transcript, apiKey, fetchImpl);
+    } catch (error) {
+      errors.push(error.message);
+    }
   }
   throw new Error(errors.join(' | '));
 }

@@ -159,9 +159,18 @@ test('OpenRouter: waits and tries again while busy, but not on other errors', as
     : Response.json({ choices: [{ message: { content: '{"language":"en"}' } }] }));
   const out = await analyseOpenai(user('hi'), { service: 'openrouter', apiKey: 'k', fetchImpl: busy, sleep });
   assert.equal(out.language, 'en');
-  assert.deepEqual(pauses, [2000]);
+  assert.deepEqual(pauses, SERVICES.openrouter.retryAfterMs.slice(0, 1));
   calls = 0;
   const denied = async () => { calls += 1; return new Response('no', { status: 401 }); };
   await assert.rejects(analyseOpenai(user('hi'), { service: 'openrouter', apiKey: 'k', fetchImpl: denied, sleep }), /answered 401/);
   assert.equal(calls, 2);
+});
+
+test('OpenRouter: uses the slow model when the others stay busy', async () => {
+  const slow = SERVICES.openrouter.lastResort.model;
+  const fetchImpl = async (_url, init) => (JSON.parse(init.body).model === slow
+    ? Response.json({ choices: [{ message: { content: '{"language":"es"}' } }] })
+    : new Response('busy', { status: 429 }));
+  const out = await analyseOpenai(user('hola'), { service: 'openrouter', apiKey: 'k', fetchImpl, sleep: async () => {} });
+  assert.equal(out.model, slow);
 });
