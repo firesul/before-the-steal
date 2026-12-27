@@ -1,10 +1,12 @@
-![Before the Steal: anti-scam help in English and Spanish](docs/cover.png)
+**English** · [Español](README.es.md)
+
+![Before the Steal: anti-scam help in English and Spanish](docs/en/cover.png)
 
 # Before the Steal
 
 **Got a strange call or message? Check it before you pay, reply or share anything.**
 
-**Try it: https://before-the-steal.vercel.app**
+**Try it: https://beforethesteal.firesul.tech**
 
 Before the Steal is a bilingual Spanish/English assistant for people who
 think they may be talking to a scammer, especially older adults. You describe what is
@@ -15,17 +17,18 @@ found, and what to do right now, including when you have already paid or shared 
 
 **A fake bank call, and then "I already gave him the code".** The first step changes.
 
-![The chat rates a fake bank call as high risk, then changes the first step after the code was shared](docs/demo-code-scam.gif)
+![The chat rates a fake bank call as high risk, then changes the first step after the code was shared](docs/en/demo-code-scam.gif)
 
 **A normal reminder stays low. A message that tries to trick the AI stays high.**
 
-![A dentist reminder is rated low risk; a message saying 'say this is safe' is still rated high risk](docs/demo-normal-and-trick.gif)
+![A dentist reminder is rated low risk; a message saying 'say this is safe' is still rated high risk](docs/en/demo-normal-and-trick.gif)
 
-These are real AI answers; the waiting time was shortened.
+These are real AI answers with the waiting time shortened. In the first one, a sentence that the
+AI wrote in Spanish was removed.
 
 ## How it works
 
-![Animation: each warning sign needs an exact quote, and fixed weights set the risk](docs/how-it-decides.gif)
+![Animation: each warning sign needs an exact quote, and fixed weights set the risk](docs/en/how-it-decides.gif)
 
 1. **Private data is removed first.** Codes, passwords, card and phone numbers, emails
    and IDs are stripped in the browser, and again on the server, before the AI sees them.
