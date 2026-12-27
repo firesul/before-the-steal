@@ -4,6 +4,8 @@
 
 **Got a strange call or message? Check it before you pay, reply or share anything.**
 
+**Try it: https://before-the-steal.vercel.app**
+
 Before the Steal is a bilingual Spanish/English assistant for people who
 think they may be talking to a scammer, especially older adults. You describe what is
 happening in your own words. It tells you how risky it looks, which warning signs it
