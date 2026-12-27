@@ -70,10 +70,11 @@ const P = {
 };
 
 const EXPOSURE = {
-  paid: [/\b(?:ya )?(?:pagu[eé]|transfer[ií]|deposit[eé]|(?:le|les) (?:mand[eé]|envi[eé]) (?:el )?dinero)\b/i, /\bI (?:already )?(?:paid|sent (?:them |him |her )?(?:the )?(?:money|\$))/i],
-  shared_code: [/\b(?:ya )?(?:(?:le|les) )?(?:di|dije|mand[eé]|pas[eé]|envi[eé]) (?:el|un|mi) c[oó]digo/i, /\bI (?:already )?(?:gave|told|read|sent|shared)[^.!?\n]{0,20}\bcode/i],
+  // Without the accent these are orders ("pague", "instale"), so ask for "ya", "yo", "le"...
+  paid: [/(?<!\p{L})(?:pagué|transfer[ií]|deposité|(?:ya|yo|le|les) (?:(?:le|les|lo) )?(?:pague|deposite)|(?:le|les) (?:mand[eé]|envi[eé]) (?:el )?dinero)(?!\p{L})/iu, /\bI (?:already )?(?:paid|sent (?:them |him |her )?(?:the )?(?:money|\$))/i],
+  shared_code: [/(?<!\p{L})(?:di|dije|mandé|pasé|envié|(?:ya|yo|le|les) (?:mande|pase|envie)) (?:el|un|mi) c[oó]digo/iu, /\bI (?:already )?(?:gave|told|read|sent|shared)[^.!?\n]{0,20}\bcode/i],
   shared_credentials: [/\b(?:(?:le|les) )?(?:di|dije|puse|escrib[ií]|met[ií]) (?:mi|mis|la|los|el)[^.!?\n]{0,20}\b(?:contrase[nñ]a|nip|tarjeta|cvv)/i, /\bI (?:already )?(?:gave|entered|typed|shared)[^.!?\n]{0,25}\b(?:password|pin|card|cvv)/i],
-  installed_app: [/\b(?:ya )?(?:instal[eé]|descargu[eé]|compart[ií] (?:mi |la )?pantalla)/i, /\bI (?:already )?(?:installed|downloaded|shared my screen)/i],
+  installed_app: [/(?<!\p{L})(?:instalé|descargué|(?:ya|yo) (?:la |lo )?(?:instale|descargue)(?!\p{L})|compartí (?:mi |la )?pantalla|(?:ya|yo|les?) comparti (?:mi |la )?pantalla)/iu, /\bI (?:already )?(?:installed|downloaded|shared my screen)/i],
   shared_personal: [/\b(?:(?:le|les) )?(?:di|mand[eé]|envi[eé])[^.!?\n]{0,20}\b(?:ine|curp|direcci[oó]n|credencial|pasaporte)/i, /\bI (?:already )?(?:gave|sent)[^.!?\n]{0,25}\b(?:id|license|passport|address|ssn)\b/i],
 };
 
@@ -100,7 +101,9 @@ const firstMatch = (patterns, text) => {
 
 /** @param {string[]} userTexts messages written by the user, oldest first */
 export function detectOffline(userTexts) {
-  const text = userTexts.join('\n');
+  // No real word is this long. Cutting them keeps a hostile message such as
+  // "pagpagpag..." from making the patterns below run for many seconds.
+  const text = userTexts.join('\n').replace(/[\p{L}\p{N}_]{41,}/gu, (word) => word.slice(0, 40));
   const requests = text.replace(WARNING, ' ');
   const signals = [];
   for (const [id, patterns] of Object.entries(P)) {

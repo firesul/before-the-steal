@@ -28,6 +28,11 @@ test('redact removes secrets', () => {
     ['+52 1 646 123 4567', '4567'],
     ['escribe a ana.perez@gmail.com', 'ana.perez'],
     ['mi contraseña es Gatito22', 'Gatito22'],
+    ['mi contraseña Gatito22', 'Gatito22'],
+    ['password hunter2', 'hunter2'],
+    ['482913 es el código', '482913'],
+    ['código: A7X-99Q', 'A7X'],
+    ['SSN 123 45 6789', '6789'],
     ['password: hunter2', 'hunter2'],
     ['CURP PEGA800101HBCRRN09', 'PEGA800101'],
     ['SSN 123-45-6789', '6789'],
@@ -311,4 +316,19 @@ test('when one AI provider is out of quota, the next one answers', async () => {
   } finally {
     names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; });
   }
+});
+
+test('an order from the scammer is not something the user already did', () => {
+  for (const text of ['Me escribieron: pague en el enlace', 'Dicen: instale la app y deposite 500', 'Dice que mande el código'])
+    assert.deepEqual(detectOffline([text]).exposure, [], text);
+  for (const [text, id] of [['Pagué 500 pesos', 'paid'], ['ya pague', 'paid'], ['ya le pague', 'paid'], ['Deposité ayer', 'paid'], ['ya le di el código', 'shared_code'],
+    ['le mandé el código', 'shared_code'], ['ya mande el codigo', 'shared_code'], ['Instalé la app', 'installed_app'], ['ya la instale', 'installed_app'], ['ya instale anydesk', 'installed_app']])
+    assert.ok(detectOffline([text]).exposure.includes(id), text);
+});
+
+test('error logs do not repeat what the user wrote', async () => {
+  const leaky = async () => new Response('{"error":{"code":"json_validate_failed","failed_generation":"mi secreto"}}', { status: 400 });
+  await assert.rejects(analyseOpenai(user('hola'), { service: 'groq', apiKey: 'k', fetchImpl: leaky }), (e) => /json_validate_failed/.test(e.message) && !/secreto/.test(e.message));
+  const broken = async () => Response.json({ choices: [{ message: { content: 'mi secreto' } }] });
+  await assert.rejects(analyseOpenai(user('hola'), { service: 'groq', apiKey: 'k', fetchImpl: broken }), (e) => !/secreto/.test(e.message));
 });

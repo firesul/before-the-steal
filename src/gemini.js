@@ -23,7 +23,9 @@ async function callModel({ model, timeoutMs }, transcript, apiKey, fetchImpl) {
     }),
   });
   if (!res.ok) {
-    const detail = (await res.text()).slice(0, 300);
+    // Error bodies can repeat what the user wrote, so logs keep only the quota message.
+    const body = await res.text();
+    const detail = res.status === 429 ? body.slice(0, 300) : (body.match(/"code":\s*"([\w-]+)"/)?.[1] ?? '');
     throw new Error(`${model} answered ${res.status}: ${detail}`);
   }
   const data = await res.json();
@@ -32,7 +34,11 @@ async function callModel({ model, timeoutMs }, transcript, apiKey, fetchImpl) {
     .flatMap((step) => step.content ?? [])
     .map((part) => part.text ?? '')
     .join('');
-  return { ...JSON.parse(text), model };
+  try {
+    return { ...JSON.parse(text), model };
+  } catch {
+    throw new Error(`${model} sent an unreadable answer`);
+  }
 }
 
 /** Ask Gemini to read the transcript. Throws if every model fails. */

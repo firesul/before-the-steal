@@ -18,7 +18,7 @@ export function keepSupported(signals, userTexts) {
   const seen = new Set();
   return signals.filter(({ id, evidence }) => {
     const quote = normalise(evidence ?? '');
-    if (!SIGNALS[id] || seen.has(id) || !quote || !haystack.includes(` ${quote} `)) return false;
+    if (!Object.hasOwn(SIGNALS, id) || seen.has(id) || !quote || !haystack.includes(` ${quote} `)) return false;
     seen.add(id);
     return true;
   });
@@ -31,6 +31,7 @@ const FORBIDDEN = [
   /(?<!no )\b(?:es|parece|suena) (?:seguro|leg[ií]timo|confiable|real)\b/i,
   /(?<!not )\b(?:is|it's|looks|seems|sounds) (?:safe|legit(?:imate)?|genuine|trustworthy)\b/i,
   /\bpuedes confiar\b|\byou can trust\b/i,
+  /\b(?:es|está|son|están) (?:oficial(?:es)?|verificad[oa]s?)\b|\b(?:is|are) (?:official|verified)\b/i,
 ];
 export const cleanAnswer = (text) => {
   const answer = String(text ?? '').trim();

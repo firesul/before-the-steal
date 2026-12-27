@@ -39,3 +39,26 @@ test('limits requests per address', async () => {
   assert.equal(status, 429);
   assert.equal((await post('{', 'd')).status, 400);
 });
+
+test('refuses requests sent from other websites', async () => {
+  const from = (site) => POST(new Request('http://localhost/api/chat', {
+    method: 'POST', headers: { 'x-forwarded-for': 'site', 'sec-fetch-site': site }, body: JSON.stringify({ messages: [{ role: 'user', text: 'hola' }] }),
+  }));
+  assert.equal((await from('cross-site')).status, 403);
+  assert.equal((await from('same-origin')).status, 200);
+});
+
+test('ignores made-up signs such as "constructor"', async () => {
+  const signals = ['constructor', '__proto__', 'toString'].map((id) => ({ id, evidence: 'hola' }));
+  const body = await (await post({ messages: [{ role: 'user', text: 'hola' }], state: { signals } }, 'f')).json();
+  assert.deepEqual([body.signals, body.score, body.level], [[], 0, 'unknown']);
+});
+
+test('a hostile long message cannot keep the server busy', async () => {
+  for (const [i, piece] of ['pag', 'pag ', 'paga', 'envi', 'pid', 'necesit', 'instal', 'a', 'es mi '].entries()) {
+    const messages = Array.from({ length: 29 }, () => ({ role: 'user', text: piece.repeat(2000).slice(0, 2000) }));
+    const start = performance.now();
+    assert.equal((await post({ messages }, `slow${i}`)).status, 200);
+    assert.ok(performance.now() - start < 1500, `${piece}: ${Math.round(performance.now() - start)} ms`);
+  }
+});

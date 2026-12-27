@@ -3,7 +3,7 @@ import { respond } from '../src/agent.js';
 const MAX_MESSAGES = 30;
 const MAX_CHARS = 2000;
 const MAX_BODY = 80_000;
-const PER_MINUTE = 20;
+const PER_MINUTE = 10;
 
 // Best effort: each server instance counts on its own. It stops a stuck client
 // or a casual abuser, not a determined one.
@@ -42,6 +42,9 @@ function parse(body) {
 }
 
 export async function POST(request) {
+  // Other websites must not spend the AI quota through their visitors' browsers.
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return json({ error: 'forbidden' }, 403);
+
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local';
   if (tooMany(ip)) return json({ error: 'too_many_requests' }, 429);
 

@@ -13,7 +13,7 @@ export const CAUTION = 25;
  * @returns {{score: number, level: 'unknown'|'low'|'caution'|'high'}}
  */
 export function assessRisk(signals, { verifiedIndependently = false, enoughInfo = false } = {}) {
-  const ids = [...new Set(signals.map((s) => s.id))].filter((id) => SIGNALS[id]);
+  const ids = [...new Set(signals.map((s) => s.id))].filter((id) => Object.hasOwn(SIGNALS, id));
   const critical = ids.some((id) => SIGNALS[id].critical);
 
   let gap = 1;
