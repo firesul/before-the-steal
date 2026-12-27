@@ -61,7 +61,8 @@ const CONTACTS = {
 
 const $ = (id) => document.getElementById(id);
 const layout = document.querySelector('.layout');
-let lang = navigator.language?.startsWith('en') ? 'en' : 'es';
+const asked = new URLSearchParams(location.search).get('lang');
+let lang = ['es', 'en'].includes(asked) ? asked : navigator.language?.startsWith('en') ? 'en' : 'es';
 let messages = [];
 let state = {};
 let last = null;

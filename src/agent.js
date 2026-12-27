@@ -78,11 +78,13 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
     };
   }
 
-  // The AI reads the whole conversation again each time and can forget things it
-  // already found. Risk must not drop because of that: earlier signs stay, and
-  // "I already gave the code" is also checked with fixed rules.
-  reading.signals = keepSupported([...reading.signals, ...(state.signals ?? [])], userTexts);
-  const given = new Set([...reading.exposure, ...detectOffline(userTexts).exposure]);
+  // The AI can miss an obvious sign, or forget one it found earlier. Risk must
+  // not drop because of that: earlier signs stay, and fixed rules double-check
+  // the critical signs and what the person already gave away.
+  const rules = detectOffline(userTexts);
+  const critical = rules.signals.filter(({ id }) => SIGNALS[id].critical);
+  reading.signals = keepSupported([...reading.signals, ...critical, ...(state.signals ?? [])], userTexts);
+  const given = new Set([...reading.exposure, ...rules.exposure]);
   reading.exposure = EXPOSURE_IDS.filter((id) => given.has(id));
 
   const { score, level } = assessRisk(reading.signals, reading);

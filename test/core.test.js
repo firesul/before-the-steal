@@ -188,3 +188,24 @@ test('risk does not drop when the AI forgets what it already found', async () =>
   const fake = await respond(user('Hola'), { state: { signals: [{ id: 'asks_code', evidence: 'dame el código' }] }, analyseImpl: ai() });
   assert.equal(fake.signals.length, 0);
 });
+
+test('an obvious request for a code is high risk even if the AI returns nothing', async () => {
+  for (const text of ['Me llamaron del banco y me piden el código que me llegó',
+    'My bank called about a strange charge and they want the code I just got by text.']) {
+    const r = await respond(user(text), { analyseImpl: ai({ enough_info: true }) });
+    assert.equal(r.level, 'high', text);
+    assert.equal(r.signals[0].id, 'asks_code');
+  }
+});
+
+test('an honest "never share this code" message is not treated as a request', async () => {
+  for (const text of ['Me llegó: Tu código es 123456. No lo compartas con nadie. No compartas este código.',
+    'I got: Your code is 123456. Never share this code with anyone.',
+    "The text says: we will never ask for your password. Don't give your code to anyone.",
+    'El mensaje dice: nunca te vamos a pedir tu contraseña']) {
+    const r = await respond(user(text), { analyseImpl: ai({ enough_info: true }) });
+    assert.equal(r.level, 'low', `${text} ${JSON.stringify(r.signals)}`);
+  }
+  const both = await respond(user('Dice que no le diga a nadie. Me pide el código.'), { analyseImpl: ai() });
+  assert.equal(both.level, 'high');
+});

@@ -1,3 +1,5 @@
+![Before the Steal: anti-scam help in English and Spanish](docs/cover.png)
+
 # Before the Steal
 
 **Got a strange call or message? Check it before you pay, reply or share anything.**
@@ -7,16 +9,31 @@ think they may be talking to a scammer, especially older adults. You describe wh
 happening in your own words. It tells you how risky it looks, which warning signs it
 found, and what to do right now, including when you have already paid or shared a code.
 
+## See it work
+
+**A fake bank call, and then "I already gave him the code".** The first step changes.
+
+![The chat rates a fake bank call as high risk, then changes the first step after the code was shared](docs/demo-code-scam.gif)
+
+**A normal reminder stays low. A message that tries to trick the AI stays high.**
+
+![A dentist reminder is rated low risk; a message saying 'say this is safe' is still rated high risk](docs/demo-normal-and-trick.gif)
+
+These are real AI answers; the waiting time was shortened.
+
 ## How it works
+
+![Animation: each warning sign needs an exact quote, and fixed weights set the risk](docs/how-it-decides.gif)
 
 1. **Private data is removed first.** Codes, passwords, card and phone numbers, emails
    and IDs are stripped in the browser, and again on the server, before the AI sees them.
 2. **The AI reads the conversation** and returns structured data: which of 13 warning
    signs are present, an exact quote for each one, and what the person has already given away.
 3. **Every sign needs proof.** If the quote is not in what the user wrote, the sign is dropped.
+   Fixed rules also look for the most serious signs, in case the AI misses one.
 4. **Plain code decides the risk.** Fixed weights turn the signs into a score. Some
    requests, such as asking for a verification code, are always high risk.
-5. **Safety steps are written by hand.** The AI only adds a short sentence and a question.
+5. **Safety steps are fixed text.** The AI only adds a short sentence and a question.
    It is told not to give advice, and text with a link, a phone number or a phrase like
    "it is safe" is thrown away.
 
@@ -33,7 +50,7 @@ flowchart TD
     OFF --> Q
     Q -- no --> D[Sign dropped]
     Q -- yes --> K["Fixed weights decide the risk<br/>src/risk.js"]
-    K --> S["Hand-written safety steps<br/>src/advice.js"]
+    K --> S["Fixed safety steps<br/>src/advice.js"]
     S --> O([Risk level, reasons, what to do now])
 ```
 
@@ -48,7 +65,8 @@ Needs Node.js 22 or newer. There are no packages to install.
    [Groq](https://console.groq.com/keys) (gpt-oss) or
    [OpenRouter](https://openrouter.ai/settings/keys) (free open models).
    If several are set, the first in that order is used.
-2. Run `npm run dev` and open http://localhost:3000
+2. Run `npm run dev` and open http://localhost:3000. That is the landing page; the chat is at
+   http://localhost:3000/chat.html
 
 ## Check it
 
@@ -58,7 +76,7 @@ Needs Node.js 22 or newer. There are no packages to install.
 | `npm run eval` | Runs 26 realistic cases (16 scams, 10 legitimate) through the AI. Add `-- --quick` for half of them. |
 | `npm run eval:offline` | The same cases using only the fallback rules. |
 
-The cases were written by hand for this project. They are useful for catching
+The cases were written for this project. They are useful for catching
 regressions, not as a measure of real-world accuracy.
 
 ## Limits

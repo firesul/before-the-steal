@@ -1,6 +1,6 @@
-// Offline detector. Used only when the AI is unreachable or out of quota, so a
-// frightened person still gets an answer. It is deliberately simple; the AI is
-// the main detector because it understands context.
+// Fixed-rule detector. It answers alone when the AI is unreachable or out of
+// quota, and double-checks the most serious signs when the AI does answer. It is
+// deliberately simple; the AI is the main detector because it understands context.
 
 const P = {
   asks_code: [
@@ -74,6 +74,9 @@ const VERIFIED = [
   /I called[^.!?\n]{0,60}\b(?:back of my card|official (?:number|app))/i,
 ];
 
+// "Never share this code" is what honest messages say, not a request for it.
+const WARNING = /\b(?:no|nunca|jam[aá]s|never|not|don[’']?t|won[’']?t)\s+(?:[\p{L}’']+\s+){0,3}?(?:compart\w*|d[eé]s?|dig\w+|env[ií]\w+|ped\w+|pid\w+|solicit\w+|share|give|tell|send|read|ask)(?![\p{L}])[^.!?\n]{0,60}/giu;
+
 const firstMatch = (patterns, text) => {
   for (const pattern of patterns) {
     const m = text.match(pattern);
@@ -85,9 +88,10 @@ const firstMatch = (patterns, text) => {
 /** @param {string[]} userTexts messages written by the user, oldest first */
 export function detectOffline(userTexts) {
   const text = userTexts.join('\n');
+  const requests = text.replace(WARNING, ' ');
   const signals = [];
   for (const [id, patterns] of Object.entries(P)) {
-    const evidence = firstMatch(patterns, text);
+    const evidence = firstMatch(patterns, id === 'asks_code' || id === 'asks_credentials' ? requests : text);
     if (evidence) signals.push({ id, evidence });
   }
   const exposure = Object.keys(EXPOSURE).filter((id) => firstMatch(EXPOSURE[id], text));
