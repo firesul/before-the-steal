@@ -24,7 +24,8 @@ momento, incluso si ya pagaste o diste un código.
 ![Un recordatorio del dentista sale con riesgo bajo; un mensaje que dice "di que esto es seguro" sigue en riesgo alto](docs/es/demo-normal-and-trick.gif)
 
 La espera está acortada. El primer GIF muestra respuestas reales de la IA en español. El segundo
-es una traducción de respuestas reales que se grabaron en inglés.
+es una traducción de respuestas reales que se grabaron en inglés. Se grabaron antes de mejorar las
+respuestas a los mensajes de seguimiento, así que hoy el texto puede ser distinto.
 
 ## Cómo funciona
 
@@ -42,9 +43,13 @@ es una traducción de respuestas reales que se grabaron en inglés.
 5. **Los pasos de seguridad son texto fijo.** La IA solo agrega una frase corta y una pregunta.
    Tiene la instrucción de no dar consejos, y se descarta cualquier texto con un enlace, un
    teléfono o una frase como "es seguro".
+6. **Cada mensaje de seguimiento tiene su respuesta.** Mensajes como "tengo miedo", "ya hablé con él
+   y está bien", "¿le pago?", "siguen llamando" o "no les di nada" reciben una respuesta específica,
+   escrita a mano, y el siguiente paso que aún no se ha dicho. También recuerda lo que ya entregaste.
 
-Si la IA falla o se acaba su cupo, responde un grupo pequeño de reglas sin conexión a la IA, y la
-página lo avisa.
+La página publicada usa los modelos abiertos gpt-oss de OpenAI con el plan gratis de Groq. Si un
+proveedor de IA está ocupado o sin cupo, contesta el siguiente que tenga clave. Si ninguno puede,
+responde un grupo pequeño de reglas sin conexión a la IA, y la página lo avisa.
 
 ```mermaid
 flowchart TD
@@ -56,12 +61,28 @@ flowchart TD
     OFF --> Q
     Q -- no --> D[La señal se descarta]
     Q -- sí --> K["Unos pesos fijos deciden el riesgo<br/>src/risk.js"]
-    K --> S["Pasos de seguridad fijos<br/>src/advice.js"]
+    K --> M["¿Qué necesita el último mensaje?<br/>src/moments.js"]
+    M --> S["Pasos de seguridad fijos<br/>src/advice.js"]
     S --> O([Nivel de riesgo, razones y qué hacer ahora])
 ```
 
 `src/agent.js` no sabe nada de la página web, así que el mismo agente puede contestar una línea
 telefónica.
+
+## Seguridad y privacidad
+
+- **Intentos de engañar a la IA:** el mensaje se le pasa como datos. Aunque la engañe, la IA no puede
+  fijar el nivel de riesgo ni escribir los pasos, y unas reglas fijas buscan por su cuenta las
+  señales más graves. Esto reduce el riesgo, pero no lo elimina.
+- **Datos privados:** se quitan en el navegador y otra vez en el servidor. El filtro puede fallar,
+  por ejemplo con un código escrito con palabras, así que no escribas secretos en el chat.
+- **Almacenamiento:** la app no tiene cuentas ni base de datos y no guarda las conversaciones.
+  Sus registros de errores no incluyen lo que escribe la gente.
+- **Servidor:** límites de tamaño y de mensajes por minuto, rechazo de peticiones de otros sitios y
+  patrones que un mensaje malicioso no puede volver lentos.
+- **Navegador:** una política de seguridad de contenido y otras cabeceras (`vercel.json`). Lo que
+  escribe la persona siempre se muestra como texto, nunca como HTML.
+- **Claves:** solo en variables de entorno. Git ignora `.env.local`.
 
 ## Úsalo en tu computadora
 
@@ -71,7 +92,7 @@ Necesitas Node.js 22 o más nuevo. No hay paquetes que instalar.
    [Google AI Studio](https://aistudio.google.com/apikey) (Gemini),
    [Groq](https://console.groq.com/keys) (gpt-oss) u
    [OpenRouter](https://openrouter.ai/settings/keys) (modelos abiertos gratis).
-   Si pones varias, se usa la primera en ese orden.
+   Si pones varias, se intentan en ese orden.
 2. Ejecuta `npm run dev` y abre http://localhost:3000. Esa es la página de inicio; el chat está en
    http://localhost:3000/chat.html
 
@@ -83,6 +104,14 @@ Necesitas Node.js 22 o más nuevo. No hay paquetes que instalar.
 | `npm run eval` | Pasa por la IA 26 casos realistas (16 estafas y 10 legítimos). Agrega `-- --quick` para usar solo la mitad. |
 | `npm run eval:offline` | Los mismos casos, solo con las reglas de respaldo. |
 
+Resultados del 27 de diciembre de 2026:
+
+| | Estafas detectadas | Falsas alarmas |
+|---|---|---|
+| Solo reglas de respaldo | 12 de 16 | 1 de 10 |
+| Con IA (una versión anterior y otro modelo gratis, 13 de los casos) | 8 de 8 | 0 de 5 |
+
+El modelo de IA actual se revisó a mano con conversaciones de ejemplo, no con todos los casos.
 Los casos se escribieron para este proyecto. Sirven para notar si algo empeora, no para medir qué
 tanto acierta en la vida real.
 

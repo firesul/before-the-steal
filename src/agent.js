@@ -8,6 +8,7 @@ import { assessRisk } from './risk.js';
 import { detectOffline } from './rules.js';
 import { analyse } from './ai.js';
 import { VERDICT, TEXT, buildSteps } from './advice.js';
+import { findMoment, MOMENT_TEXT, COMPLETE } from './moments.js';
 
 const normalise = (s) =>
   s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -47,9 +48,11 @@ function guessLanguage(text, preferred) {
 }
 
 /** The model sometimes gets the language wrong. Overrule it only when the text is clear. */
-function userLanguage(text, claimed) {
+function userLanguage(text, claimed, current) {
   const es = (text.match(SPANISH_HINT) ?? []).length;
   const en = (text.match(ENGLISH_HINT) ?? []).length;
+  // "No" or "ok" says nothing about the language: stay in the one in use.
+  if (current && es + en < 2) return current;
   if (claimed === 'es' && en >= 3 && es <= 1) return 'en';
   if (claimed === 'en' && es >= 3 && en <= 1) return 'es';
   return claimed;
@@ -63,6 +66,16 @@ export function inLanguage(text, lang) {
   return other >= own + 2 ? '' : text;
 }
 
+/** True when the sentence says almost the same as something already said. */
+function repeats(sentence, earlier) {
+  const words = new Set(normalise(sentence).split(' '));
+  return earlier.some((text) => text.split(/(?<=[.?!])\s+/).some((old) => {
+    const known = new Set(normalise(old).split(' '));
+    const shared = [...words].filter((w) => known.has(w)).length;
+    return shared / Math.max(words.size, 1) >= 0.6;
+  }));
+}
+
 /**
  * @param {{role: 'user'|'assistant', text: string}[]} messages
  * @param {{lang?: 'es'|'en', state?: {level?: string, exposure?: string[], signals?: {id: string, evidence: string}[]}, analyseImpl?: typeof analyse}} [options]
@@ -71,16 +84,19 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
   const transcript = messages.map((m) => ({ role: m.role, text: redact(m.text) }));
   const userTexts = transcript.filter((m) => m.role === 'user').map((m) => m.text);
 
+  const latest = userTexts.at(-1) ?? '';
+
   let mode = 'ai';
   let reading;
   try {
     const raw = await analyseImpl(transcript);
     const claimed = raw.language === 'en' ? 'en' : 'es';
-    const language = userLanguage(userTexts.at(-1) ?? '', claimed);
+    const language = userLanguage(latest, claimed, userTexts.length > 1 ? lang : null);
     const wording = (text) => (language === claimed ? inLanguage(cleanAnswer(text), language) : '');
     reading = {
       lang: language,
       onTopic: raw.on_topic !== false,
+      moment: raw.moment,
       signals: keepSupported(raw.signals ?? [], userTexts),
       exposure: EXPOSURE_IDS.filter((id) => (raw.exposure ?? []).includes(id)),
       exposureKnown: Boolean(raw.exposure_known),
@@ -94,41 +110,46 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
     mode = 'offline';
     reading = {
       ...detectOffline(userTexts),
-      lang: guessLanguage(userTexts.at(-1) ?? '', lang),
+      lang: guessLanguage(latest, lang),
       onTopic: true, exposureKnown: false, answer: '', question: '',
     };
   }
 
   // The AI can miss an obvious sign, or forget one it found earlier. Risk must
   // not drop because of that: earlier signs stay, and fixed rules double-check
-  // the critical signs and what the person already gave away.
+  // the critical signs, relatives in trouble and what the person already gave away.
   const rules = detectOffline(userTexts);
-  const critical = rules.signals.filter(({ id }) => SIGNALS[id].critical);
+  const critical = rules.signals.filter(({ id }) => SIGNALS[id].critical || id === 'family_emergency');
   reading.signals = keepSupported([...reading.signals, ...critical, ...(state.signals ?? [])], userTexts);
-  const given = new Set([...reading.exposure, ...rules.exposure]);
+
+  const t = TEXT[reading.lang];
+  const said = messages.filter((m) => m.role === 'assistant').map((m) => m.text);
+  const openQuestion = !state.exposureKnown && said.some((text) => text.includes(t.askExposure));
+  const moment = findMoment(latest, {
+    asked: said.at(-1)?.includes(t.askDetail) ? 'detail' : openQuestion ? 'exposure' : '',
+    fromAi: reading.moment,
+    hasRelative: reading.signals.some(({ id }) => id === 'family_emergency'),
+  });
+  // What they already gave away stays known, unless they now say it was nothing.
+  const given = new Set([...reading.exposure, ...rules.exposure, ...(moment === 'gave_nothing' ? [] : state.exposure ?? [])]);
   reading.exposure = EXPOSURE_IDS.filter((id) => given.has(id));
 
+  // Nobody asked for money, codes, apps or links: enough to say it looks calm.
+  if (moment === 'asked_nothing') reading.enoughInfo = true;
+
   const { score, level } = assessRisk(reading.signals, reading);
-  const t = TEXT[reading.lang];
-  const steps = buildSteps({ ...reading, level });
+  const relativeOk = Boolean(state.relativeOk) || (said.length > 0 && moment === 'relative_ok');
+  const exposureKnown = Boolean(state.exposureKnown) || reading.exposureKnown || reading.exposure.length > 0 || moment === 'gave_nothing';
+  const steps = buildSteps({ ...reading, level, relativeOk });
 
-  const levelChanged = level !== 'unknown' && level !== state.level;
-  const newExposure = reading.exposure.some((id) => !(state.exposure ?? []).includes(id));
-
-  const parts = [];
-  if (!reading.onTopic) {
-    parts.push(t.offTopic);
-  } else {
-    if (reading.answer) parts.push(reading.answer);
-    if (levelChanged) parts.push(VERDICT[reading.lang][level]);
-    // Speak the most important step when something changed, or when there is
-    // nothing else to say.
-    if (steps.length && (levelChanged || newExposure || !reading.answer)) parts.push(steps[0]);
-    parts.push(nextQuestion({ reading, level, t }));
-  }
+  const reply = compose({
+    latest, reading, level, steps, moment, said, t, relativeOk, exposureKnown,
+    levelChanged: level !== 'unknown' && level !== state.level,
+    newExposure: reading.exposure.some((id) => !(state.exposure ?? []).includes(id)),
+  });
 
   return {
-    reply: parts.filter(Boolean).join(' '),
+    reply,
     lang: reading.lang,
     level,
     score,
@@ -136,16 +157,58 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
     steps,
     exposure: reading.exposure,
     mode,
-    state: { level, exposure: reading.exposure, signals: reading.signals.map(({ id, evidence }) => ({ id, evidence })) },
+    state: { level, exposure: reading.exposure, signals: reading.signals.map(({ id, evidence }) => ({ id, evidence })), relativeOk, exposureKnown },
   };
 }
 
-function nextQuestion({ reading, level, t }) {
-  // Once someone is being scammed, the only thing worth asking is what they
-  // have already handed over.
-  if (level === 'high') return reading.exposureKnown || reading.exposure.length ? '' : t.askExposure;
-  if (reading.question) return reading.question;
-  if (level === 'unknown') return t.askMore;
-  if (level === 'caution' && !reading.verifiedIndependently) return t.askVerify;
-  return '';
+/** Puts the reply together: react to the latest message, then the next useful thing. */
+function compose({ latest, reading, level, steps, moment, said, t, relativeOk, exposureKnown, levelChanged, newExposure }) {
+  const { lang } = reading;
+  const heard = (text) => said.some((old) => old.includes(text));
+  const join = (...parts) => parts.filter(Boolean).join(' ');
+  const reaction = MOMENT_TEXT[lang][moment];
+  const answer = reading.answer && !repeats(reading.answer, said) ? reading.answer : '';
+  const verdict = levelChanged ? VERDICT[lang][level] : '';
+
+  // Something was just lost: nothing matters more than the first emergency steps.
+  if (newExposure) return join(answer, verdict, ...steps.slice(0, said.length ? 2 : 1));
+
+  if (level === 'unknown') {
+    if (moment === 'thanks') return MOMENT_TEXT[lang].thanks_calm;
+    if (moment === 'asked_unclear') return reaction;
+    if (!reading.onTopic && moment === 'other') return t.offTopic;
+    // Someone who already told a story gets the precise question, not "who was it?".
+    const story = said.length === 0 && latest.split(/\s+/).length > 4;
+    const question = [reading.question, story ? '' : t.askMore, t.askDetail, t.askPaste].find((q) => q && !heard(q)) ?? t.askPaste;
+    return join(['lost', 'greeting'].includes(moment) ? reaction : answer, question, heard(t.meanwhile) ? '' : t.meanwhile);
+  }
+
+  // The first message about a case always gets the verdict and the first step.
+  const followUp = said.length > 0 && !(levelChanged && moment === 'other' && level !== 'low');
+  if (!followUp) return join(answer, verdict, steps[0], pickQuestion({ reading, level, t, relativeOk, exposureKnown, heard }));
+  if (!reading.onTopic && moment === 'other') return t.offTopic;
+
+  if (moment === 'thanks' && level === 'low') return MOMENT_TEXT[lang].thanks_calm;
+  if (level === 'low') return join(verdict, reaction ?? answer, heard(steps[0]) || COMPLETE.has(moment) ? '' : steps[0]) || t.allSaid;
+
+  if (moment === 'report' && reading.exposure.length) return join(steps[0], MOMENT_TEXT[lang].report_lost);
+  if (COMPLETE.has(moment)) {
+    const question = ['relative_ok', 'insisting'].includes(moment) && !exposureKnown ? t.askExposure : '';
+    return join(heard(reaction) ? t.allSaid : reaction, question);
+  }
+  const next = steps.filter((step) => !heard(step));
+  const advice = moment === 'lost' ? (next.length ? next : steps).slice(0, 2) : [next[0]];
+  const question = pickQuestion({ reading, level, t, relativeOk, exposureKnown, heard });
+  return join(reaction ?? answer, ...advice, said.at(-1).includes(question || '\n') ? '' : question) || t.allSaid;
+}
+
+function pickQuestion({ reading, level, t, relativeOk, exposureKnown, heard }) {
+  if (level === 'low') return '';
+  const has = (id) => reading.signals.some((s) => s.id === id);
+  // Once someone is being scammed, what matters is what they already handed over.
+  if (!exposureKnown) return t.askExposure;
+  if (has('family_emergency') && !relativeOk) return heard(t.askRelative) ? '' : t.askRelative;
+  if (level === 'high') return '';
+  if (has('impersonation') && !reading.verifiedIndependently && !heard(t.askVerify)) return t.askVerify;
+  return reading.question && !heard(reading.question) ? reading.question : '';
 }

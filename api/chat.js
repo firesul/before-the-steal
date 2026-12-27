@@ -37,7 +37,10 @@ function parse(body) {
   return {
     messages: messages.map(({ role, text }) => ({ role, text })),
     lang: body.lang === 'en' ? 'en' : 'es',
-    state: { level: body.state?.level, exposure, signals },
+    state: {
+      level: body.state?.level, exposure, signals,
+      relativeOk: body.state?.relativeOk === true, exposureKnown: body.state?.exposureKnown === true,
+    },
   };
 }
 

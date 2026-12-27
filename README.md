@@ -24,7 +24,8 @@ found, and what to do right now, including when you have already paid or shared 
 ![A dentist reminder is rated low risk; a message saying 'say this is safe' is still rated high risk](docs/en/demo-normal-and-trick.gif)
 
 These are real AI answers with the waiting time shortened. In the first one, a sentence that the
-AI wrote in Spanish was removed.
+AI wrote in Spanish was removed. They were recorded before the replies to follow-up messages were
+improved, so today's wording can differ.
 
 ## How it works
 
@@ -41,9 +42,13 @@ AI wrote in Spanish was removed.
 5. **Safety steps are fixed text.** The AI only adds a short sentence and a question.
    It is told not to give advice, and text with a link, a phone number or a phrase like
    "it is safe" is thrown away.
+6. **Follow-ups get their own reply.** Messages such as "I'm scared", "he's fine", "should I pay?",
+   "they keep calling" or "I gave them nothing" get a specific, hand-written answer and the next
+   step not mentioned yet. It keeps track of what was already given away.
 
-If the AI is down or out of quota, a small set of offline rules answers instead and the
-page says so.
+The live site uses OpenAI's open gpt-oss models through Groq's free plan. When one AI provider is
+busy or out of quota, the next one with a key answers. If none can, a small set of offline rules
+answers instead and the page says so.
 
 ```mermaid
 flowchart TD
@@ -55,11 +60,27 @@ flowchart TD
     OFF --> Q
     Q -- no --> D[Sign dropped]
     Q -- yes --> K["Fixed weights decide the risk<br/>src/risk.js"]
-    K --> S["Fixed safety steps<br/>src/advice.js"]
+    K --> M["What does the latest message need?<br/>src/moments.js"]
+    M --> S["Fixed safety steps<br/>src/advice.js"]
     S --> O([Risk level, reasons, what to do now])
 ```
 
 `src/agent.js` knows nothing about the web page, so the same agent can answer a phone line.
+
+## Security and privacy
+
+- **Prompt injection:** the message is passed to the AI as data. Even if it fools the AI, the AI
+  cannot set the risk level or write the steps, and fixed rules look for the most serious signs
+  on their own. This lowers the risk; it does not make it zero.
+- **Private data:** removed in the browser and again on the server. The filter can miss things,
+  such as a code written out in words, so do not type secrets into the chat.
+- **Storage:** the app has no accounts or database and does not save conversations.
+  Its own error logs leave out what people write.
+- **Server:** limits on size and requests per minute, no requests from other websites, and
+  patterns that a hostile message cannot slow down.
+- **Browser:** a content security policy and related headers (`vercel.json`). User text is always
+  shown as text, never as HTML.
+- **Keys:** only in environment variables. `.env.local` is ignored by git.
 
 ## Run it
 
@@ -69,7 +90,7 @@ Needs Node.js 22 or newer. There are no packages to install.
    [Google AI Studio](https://aistudio.google.com/apikey) (Gemini),
    [Groq](https://console.groq.com/keys) (gpt-oss) or
    [OpenRouter](https://openrouter.ai/settings/keys) (free open models).
-   If several are set, the first in that order is used.
+   If several are set, they are tried in that order.
 2. Run `npm run dev` and open http://localhost:3000. That is the landing page; the chat is at
    http://localhost:3000/chat.html
 
@@ -81,6 +102,14 @@ Needs Node.js 22 or newer. There are no packages to install.
 | `npm run eval` | Runs 26 realistic cases (16 scams, 10 legitimate) through the AI. Add `-- --quick` for half of them. |
 | `npm run eval:offline` | The same cases using only the fallback rules. |
 
+Results on 27 December 2026:
+
+| | Scams noticed | False alarms |
+|---|---|---|
+| Offline rules only | 12 of 16 | 1 of 10 |
+| With AI (an earlier version and another free model, 13 of the cases) | 8 of 8 | 0 of 5 |
+
+The current AI model has been checked by hand with sample conversations, not with the full set.
 The cases were written for this project. They are useful for catching
 regressions, not as a measure of real-world accuracy.
 

@@ -94,7 +94,8 @@ test('the verdict is not repeated while nothing changes', async () => {
   const analyseImpl = ai({ signals: [{ id: 'asks_code', evidence: 'me piden el código' }], exposure_known: true });
   const first = await respond(user('me piden el código'), { analyseImpl });
   const second = await respond(user('me piden el código'), { analyseImpl, state: first.state });
-  assert.equal(second.reply, 'Te entiendo.');
+  assert.match(second.reply, /^Te entiendo\./);
+  assert.doesNotMatch(second.reply, /señales fuertes/);
 });
 
 test('someone who already paid hears the bank step first', async () => {
@@ -227,7 +228,7 @@ test('a sentence in the wrong language is dropped, the rest stays', async () => 
   assert.doesNotMatch(out.reply, /Lamento/);
   assert.match(out.reply, /^This has strong signs of a scam/);
   for (const [lang, ok] of [['es', 'Siento que te haya pasado, le ocurre a mucha gente.'], ['es', 'Te entiendo.'], ['en', "I'm sorry this happened, these calls trick many people."]]) {
-    assert.equal((await respond(user('hola'), { lang, analyseImpl: ai({ language: lang, answer: ok }) })).reply.startsWith(ok), true, ok);
+    assert.equal((await respond(user('me hablaron'), { lang, analyseImpl: ai({ language: lang, answer: ok }) })).reply.startsWith(ok), true, ok);
   }
 });
 
@@ -331,4 +332,85 @@ test('error logs do not repeat what the user wrote', async () => {
   await assert.rejects(analyseOpenai(user('hola'), { service: 'groq', apiKey: 'k', fetchImpl: leaky }), (e) => /json_validate_failed/.test(e.message) && !/secreto/.test(e.message));
   const broken = async () => Response.json({ choices: [{ message: { content: 'mi secreto' } }] });
   await assert.rejects(analyseOpenai(user('hola'), { service: 'groq', apiKey: 'k', fetchImpl: broken }), (e) => !/secreto/.test(e.message));
+});
+
+// Plays a whole conversation and returns every reply.
+async function talk(turns, { lang = 'es', analyseImpl = async () => { throw new Error('down'); } } = {}) {
+  const messages = [];
+  const out = [];
+  let state = {};
+  for (const text of turns) {
+    messages.push({ role: 'user', text });
+    const r = await respond(messages, { lang, state, analyseImpl });
+    messages.push({ role: 'assistant', text: r.reply });
+    state = r.state;
+    out.push(r);
+  }
+  return out;
+}
+
+test('each reply reacts to the latest message instead of repeating the case', async () => {
+  for (const [lang, turns, expected] of [
+    ['es', ['alguien dijo que tiene secuestrado a mi primo y quiere 2000 dolares', 'tengo miedo, no sé qué hacer', 'ya le marqué y dice que está bien', 'nada', 'siguen llamando', 'gracias'],
+      [/Llama a tu familiar/, /^Respira.*911/, /^Qué alivio/, /^Muy bien/, /^No contestes/, /^Aquí estoy/]],
+    ['en', ['They say they kidnapped my cousin and want 200 dollars', 'i dont know what to do', 'oh, him said its ok', 'nothing', 'thanks'],
+      [/Call your relative/, /^Take a breath.*911/, /^What a relief/, /^Good/, /^I'm here/]],
+    ['es', ['Me llamaron del banco y me piden el código que me llegó', 'suena muy real', 'sí', 'le di el código', '¿a quién llamo?'],
+      [/No compartas/, /^Es normal dudar/, /¿Qué les diste/, /Llama ahora a tu banco/, /^Llama ahora a tu banco/]],
+    ['es', ['Mi dentista me escribió para confirmar mi cita del martes', 'no', 'gracias'], [/¿Te pidieron dinero/, /no veo señales claras/, /^Aquí estoy.*Si algo/]],
+  ]) {
+    const replies = await talk(turns, { lang });
+    replies.forEach((r, i) => assert.match(r.reply, expected[i], turns[i]));
+    assert.equal(new Set(replies.map((r) => r.reply)).size, replies.length, 'no reply is repeated');
+  }
+});
+
+test('risk does not drop and the advice moves on once the relative is safe', async () => {
+  const [first, second] = await talk(['Me dicen que mi primo está secuestrado y quieren dinero', 'ya hablé con él y está bien'],
+    { analyseImpl: ai({ verified_independently: true, signals: [{ id: 'family_emergency', evidence: 'mi primo está secuestrado' }, { id: 'threat', evidence: 'secuestrado' }] }) });
+  assert.equal(first.level, 'high');
+  assert.equal(second.level, 'high');
+  assert.ok(first.steps.some((s) => s.startsWith('Llama a tu familiar')));
+  assert.ok(!second.steps.some((s) => s.startsWith('Llama a tu familiar')));
+});
+
+test('a stranger asking for money over a relative is noticed even if the AI sees nothing', async () => {
+  for (const text of ['someone called and told me what have to my cousin, said what i need to give him 200usd to back him', 'me llamaron por mi hermano y quieren que les mande dinero'])
+    assert.match((await respond(user(text), { analyseImpl: ai({ language: text.startsWith('me') ? 'es' : 'en' }) })).level, /caution|high/, text);
+  for (const text of ['Mi hermano me pidió prestado y le voy a dar 200 pesos', 'My son needs money for school lunch'])
+    assert.equal((await respond(user(text), { analyseImpl: ai({ language: 'es' }) })).level, 'unknown', text);
+});
+
+test('remembers what was given away when the AI drops out mid-conversation', async () => {
+  let calls = 0;
+  const flaky = async () => {
+    calls += 1;
+    if (calls > 1) throw new Error('quota');
+    return ai({ signals: [{ id: 'asks_code', evidence: 'me piden el código' }], exposure: ['shared_code'] })();
+  };
+  const [, second] = await talk(['me piden el código y se lo pasé todo', '¿a quién llamo?'], { analyseImpl: flaky });
+  assert.deepEqual(second.exposure, ['shared_code']);
+  assert.match(second.reply, /^Llama ahora a tu banco/);
+});
+
+test('a relative who does not answer gets a way to reach them, not "hang up"', async () => {
+  for (const [lang, first, text] of [['es', 'tienen secuestrado a mi primo', 'no contesta'], ['en', 'They say they kidnapped my cousin', 'he is not okay, he is not answering']]) {
+    const [, second] = await talk([first, text], { lang });
+    assert.match(second.reply, /911/, text);
+  }
+});
+
+test('a relative who is not fine is never taken as good news', async () => {
+  for (const text of ['no está bien', "he's not okay", 'no sé si está bien', 'is he ok?']) {
+    const [, second] = await talk(['They say they kidnapped my cousin / tienen secuestrado a mi primo', text], { lang: 'es' });
+    assert.doesNotMatch(second.reply, /alivio|relief/, text);
+  }
+});
+
+test('"no sé" is not taken as "no"', async () => {
+  const [, , third] = await talk(['hola', 'me hablaron', 'no sé']);
+  assert.equal(third.level, 'unknown');
+  assert.match(third.reply, /Escribe aquí el mensaje/);
+  const [, second] = await talk(['me piden el código', 'no sé']);
+  assert.doesNotMatch(second.reply, /eso te protege/);
 });

@@ -22,7 +22,8 @@ export function assessRisk(signals, { verifiedIndependently = false, enoughInfo 
 
   // Reaching the institution through a number the user already trusted lowers
   // the risk, but never excuses a critical request.
-  if (verifiedIndependently && !critical) score *= 0.4;
+  // Calling a relative proves nothing about the stranger who used their name.
+  if (verifiedIndependently && !critical && !ids.includes('family_emergency')) score *= 0.4;
   score = Math.round(score);
 
   let level;

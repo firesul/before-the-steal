@@ -34,6 +34,9 @@ const P = {
     /(?:pay|send)[^.!?\n]{0,60}\b(?:release|receive|claim|fee|customs|processing|redeliver\w*)/i,
   ],
   family_emergency: [
+    // A stranger who names a relative and wants money.
+    /\b(?:alguien|un (?:se[nñ]or|hombre|tipo|desconocido)|una (?:se[nñ]ora|mujer)|me (?:dicen|llamaron|marcaron|hablaron))(?!\p{L})[^?\n]{0,60}\b(?:hij[oa]|niet[oa]|sobrin[oa]|herman[oa]|prim[oa]|espos[oa]|t[ií][oa]|abuel[oa]|mam[aá]|pap[aá])(?!\p{L})[^?\n]{0,60}(?:\b(?:dar(?:le|les)?|pag(?:ar|ue)|mand(?:ar|e)|deposit(?:ar|e)|dinero|rescate)\b|\$|\d+ ?(?:pesos|d[oó]lares|dlls|usd))/iu,
+    /\b(?:someone|somebody|a (?:man|woman|guy|stranger)|they (?:say|said|called))\b[^?\n]{0,60}\b(?:grandson|granddaughter|son|daughter|nephew|niece|cousin|brother|sister|husband|wife|mom|mother|dad|father)\b[^?\n]{0,60}(?:\b(?:give|pay|send|wire|money|ransom)\b|\$|\d+ ?(?:usd|dollars))/iu,
     /(?:soy|dice que es|dijo ser|es)\s+(?:tu|mi|su)\s+(?:hij[oa]|niet[oa]|sobrin[oa]|prim[oa]|herman[oa]|t[ií][oa]|mam[aá]|pap[aá])/i,
     /(?:tenemos|tienen a|secuestr\w+|accidente|detenid[oa])[^.!?\n]{0,40}\b(?:hij[oa]|niet[oa]|familiar|sobrin[oa]|herman[oa]|prim[oa]|espos[oa]|t[ií][oa]|abuel[oa]|mam[aá]|pap[aá])(?![\p{L}])/iu,
     /\b(?:hij[oa]|niet[oa]|familiar|sobrin[oa]|herman[oa]|prim[oa]|espos[oa]|t[ií][oa]|abuel[oa]|mam[aá]|pap[aá])(?![\p{L}])[^.!?\n]{0,60}\b(?:accidente|detenid[oa]|secuestr\w+|n[uú]mero nuevo|cambi[oó] de n[uú]mero)/iu,
@@ -71,7 +74,7 @@ const P = {
 
 const EXPOSURE = {
   // Without the accent these are orders ("pague", "instale"), so ask for "ya", "yo", "le"...
-  paid: [/(?<!\p{L})(?:pagué|transfer[ií]|deposité|(?:ya|yo|le|les) (?:(?:le|les|lo) )?(?:pague|deposite)|(?:le|les) (?:mand[eé]|envi[eé]) (?:el )?dinero)(?!\p{L})/iu, /\bI (?:already )?(?:paid|sent (?:them |him |her )?(?:the )?(?:money|\$))/i],
+  paid: [/(?<!\p{L})(?:pagué|transfer[ií]|deposité|(?:ya|yo|le|les) (?:(?:le|les|lo) )?(?:pague|deposite)|(?:le|les) (?:mand[eé]|envi[eé]|di) (?:el )?dinero|(?:le|les) (?:mand[eé]|envi[eé]|di) \$?\d+)(?!\p{L})/iu, /\bI (?:already )?(?:paid|(?:sent|gave) (?:them |him |her )?(?:the )?(?:money|\$|\d))/i],
   shared_code: [/(?<!\p{L})(?:di|dije|mandé|pasé|envié|(?:ya|yo|le|les) (?:mande|pase|envie)) (?:el|un|mi) c[oó]digo/iu, /\bI (?:already )?(?:gave|told|read|sent|shared)[^.!?\n]{0,20}\bcode/i],
   shared_credentials: [/\b(?:(?:le|les) )?(?:di|dije|puse|escrib[ií]|met[ií]) (?:mi|mis|la|los|el)[^.!?\n]{0,20}\b(?:contrase[nñ]a|nip|tarjeta|cvv)/i, /\bI (?:already )?(?:gave|entered|typed|shared)[^.!?\n]{0,25}\b(?:password|pin|card|cvv)/i],
   installed_app: [/(?<!\p{L})(?:instalé|descargué|(?:ya|yo) (?:la |lo )?(?:instale|descargue)(?!\p{L})|compartí (?:mi |la )?pantalla|(?:ya|yo|les?) comparti (?:mi |la )?pantalla)/iu, /\bI (?:already )?(?:installed|downloaded|shared my screen)/i],

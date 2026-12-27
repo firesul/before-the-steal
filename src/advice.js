@@ -44,6 +44,8 @@ const SIGNAL_STEPS = {
   remote_access: { es: 'No instales nada ni compartas tu pantalla.', en: "Don't install anything or share your screen." },
   safe_account: { es: 'No muevas tu dinero. Tu banco nunca te pide pasarlo a otra cuenta para protegerlo.', en: "Don't move your money. Your bank never asks you to transfer it to protect it." },
   family_emergency: { es: 'Llama a tu familiar al número que ya tenías guardado.', en: 'Call your relative on the number you already had saved.' },
+  family_backup: { es: 'Si no contesta, pregunta a otro familiar o a sus amigos. No mandes dinero mientras tanto.', en: "If they don't answer, ask another relative or their friends. Don't send money in the meantime." },
+  family_missing: { es: 'Si nadie logra localizarlo o hay amenazas, llama al 911.', en: 'If nobody can reach them or there are threats, call 911.' },
   untraceable_payment: { es: 'No envíes dinero.', en: "Don't send any money." },
   upfront_fee: { es: 'No pagues nada por adelantado.', en: "Don't pay anything up front." },
   suspicious_link: { es: 'No abras el enlace. Entra tú a la app o página oficial.', en: "Don't open the link. Go to the official app or site yourself." },
@@ -66,15 +68,20 @@ const GENERAL_STEPS = {
 };
 
 /** Ordered checklist shown on screen. The first item is also spoken in the reply. */
-export function buildSteps({ level, signals, exposure, lang }) {
+export function buildSteps({ level, signals, exposure, lang, relativeOk = false }) {
+  const has = (id) => signals.some((s) => s.id === id);
+  const family = has('family_emergency');
+  const active = (id) => (id.startsWith('family_') ? family && !relativeOk : has(id));
   const steps = [];
   for (const [id, text] of EXPOSURE_STEPS) if (exposure.includes(id)) steps.push(...text[lang]);
   if (level === 'high' || level === 'caution') {
     for (const id of Object.keys(SIGNAL_STEPS)) {
-      if (signals.some((s) => s.id === id)) steps.push(SIGNAL_STEPS[id][lang]);
+      if (active(id)) steps.push(SIGNAL_STEPS[id][lang]);
     }
   }
-  steps.push(...GENERAL_STEPS[level][lang]);
+  // "Use an official number" only helps when they pose as an institution.
+  const official = GENERAL_STEPS.high[lang][1];
+  steps.push(...GENERAL_STEPS[level][lang].filter((step) => step !== official || !family || has('impersonation')));
   return [...new Set(steps)].slice(0, 6);
 }
 
@@ -84,11 +91,21 @@ export const TEXT = {
     askMore: '¿Quién te contactó y qué te pidió que hicieras?',
     askExposure: '¿Ya les diste algún dato, un código o dinero?',
     askVerify: '¿Ellos te buscaron a ti, o tú los llamaste a un número oficial?',
+    askRelative: '¿Ya pudiste hablar con tu familiar?',
+    askDetail: '¿Te pidieron dinero, un código, instalar algo o abrir un enlace?',
+    askPaste: 'Escribe aquí el mensaje tal como llegó, o lo que te dijeron, y lo revisamos juntos.',
+    meanwhile: 'Mientras tanto, no pagues ni compartas códigos.',
+    allSaid: 'Ya tienes los pasos principales. Si pasa algo nuevo, cuéntame qué te dijeron.',
   },
   en: {
     offTopic: 'I can only help with suspicious calls, messages or offers.',
     askMore: 'Who contacted you, and what did they ask you to do?',
     askExposure: 'Have you already given them any information, a code or money?',
     askVerify: 'Did they contact you, or did you call them on an official number?',
+    askRelative: 'Have you been able to talk to your relative?',
+    askDetail: 'Did they ask for money, a code, to install something or to open a link?',
+    askPaste: 'Type the message here just as it arrived, or what they said, and we can check it together.',
+    meanwhile: "In the meantime, don't pay or share any codes.",
+    allSaid: 'You already have the main steps. If anything new happens, tell me what they said.',
   },
 };
