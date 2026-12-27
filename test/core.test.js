@@ -232,3 +232,10 @@ test('the rules catch "send us your password" and "pass me the code"', () => {
     assert.ok(!ids(text).some((id) => id === 'asks_credentials' || id === 'asks_code'), text);
   }
 });
+
+test('without AI, asking for a code or password is high risk however it is worded', async () => {
+  const down = async () => { throw new Error('down'); };
+  for (const text of ['mándame el código que te llegó', 'pásame el código', 'díctame el código', 'dame el código', 'mándanos tu contraseña hoy', 'send us your password today', 'read me the code']) {
+    assert.equal((await respond(user(text), { analyseImpl: down })).level, 'high', text);
+  }
+});

@@ -79,10 +79,15 @@ const VERIFIED = [
 // "Never share this code" is what honest messages say, not a request for it.
 const WARNING = /\b(?:no|nunca|jam[aá]s|never|not|don[’']?t|won[’']?t)\s+(?:[\p{L}’']+\s+){0,3}?(?:compart\w*|d[eé]s?|dig\w+|env[ií]\w+|m[aá]nd\w+|p[aá]s[ae]\w*|d[ií]ct\w+|ped\w+|pid\w+|solicit\w+|share|give|tell|send|read|ask)(?![\p{L}])[^.!?\n]{0,60}/giu;
 
+// The quote is widened to whole words ("dame el código" inside "mándame el
+// código"), because the agent drops quotes that cut a word in half.
 const firstMatch = (patterns, text) => {
   for (const pattern of patterns) {
     const m = text.match(pattern);
-    if (m) return m[0].trim();
+    if (!m) continue;
+    const before = text.slice(0, m.index).match(/[\p{L}\p{N}]*$/u)[0];
+    const after = text.slice(m.index + m[0].length).match(/^[\p{L}\p{N}]*/u)[0];
+    return (before + m[0] + after).trim();
   }
   return null;
 };
