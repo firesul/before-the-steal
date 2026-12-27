@@ -33,9 +33,10 @@ const P = {
   ],
   family_emergency: [
     /(?:soy|dice que es|dijo ser|es)\s+(?:tu|mi|su)\s+(?:hij[oa]|niet[oa]|sobrin[oa]|prim[oa]|herman[oa]|t[ií][oa]|mam[aá]|pap[aá])/i,
-    /(?:tenemos|secuestr\w+|accidente|detenid[oa])[^.!?\n]{0,40}\b(?:hij[oa]|niet[oa]|familiar|sobrin[oa]|herman[oa])/i,
-    /(?:hij[oa]|niet[oa]|sobrin[oa]|herman[oa])[^.!?\n]{0,60}\b(?:accidente|detenid[oa]|secuestr\w+|n[uú]mero nuevo|cambi[oó] de n[uú]mero)/i,
-    /(?:grandson|granddaughter|son|daughter|nephew|niece)[^.!?\n]{0,60}\b(?:accident|jail|arrested|bail|kidnapp\w+|new number)/i,
+    /(?:tenemos|tienen a|secuestr\w+|accidente|detenid[oa])[^.!?\n]{0,40}\b(?:hij[oa]|niet[oa]|familiar|sobrin[oa]|herman[oa]|prim[oa]|espos[oa]|t[ií][oa]|abuel[oa]|mam[aá]|pap[aá])(?![\p{L}])/iu,
+    /\b(?:hij[oa]|niet[oa]|familiar|sobrin[oa]|herman[oa]|prim[oa]|espos[oa]|t[ií][oa]|abuel[oa]|mam[aá]|pap[aá])(?![\p{L}])[^.!?\n]{0,60}\b(?:accidente|detenid[oa]|secuestr\w+|n[uú]mero nuevo|cambi[oó] de n[uú]mero)/iu,
+    /\b(?:grandson|granddaughter|son|daughter|nephew|niece|cousin|brother|sister|husband|wife|mom|mother|dad|father)\b[^.!?\n]{0,60}\b(?:accident|jail|arrested|bail|kidnapp\w+|new number)/i,
+    /\bkidnapp\w+[^.!?\n]{0,40}\b(?:grandson|granddaughter|son|daughter|nephew|niece|cousin|brother|sister|husband|wife|mom|mother|dad|father)\b/i,
   ],
   secrecy: [
     /no (?:le )?(?:cuelgue\w*|digas?|cuentes?|comentes?|colgar)/i,
@@ -50,6 +51,7 @@ const P = {
     /(?:won|winner|prize|lottery|guaranteed returns?|double (?:my|your) money)/i,
   ],
   threat: [
+    /secuestr\w*|kidnapp\w*|\b(?:lo|la|los|las|te|le) (?:van? a |vamos a )?(?:mat(?:ar|an|amos)|lastim(?:ar|an|amos))\b|hacer(?:le|les|te)? da[nñ]o|\b(?:will|going to|gonna) (?:kill|hurt)\b/i,
     /(?:arrest\w+|demanda\w*|c[aá]rcel|embarg\w+|bloque\w+|cancel\w+|suspend\w+|cortar\w*|orden de aprehensi[oó]n|publicar\w*)/i,
     /(?:arrest\w*|lawsuit|sue|jail|deport\w*|suspend\w*|blocked|locked|shut off|warrant)/i,
   ],

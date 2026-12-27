@@ -73,6 +73,8 @@ export async function analyse(transcript, { service, apiKey, fetchImpl = fetch, 
         errors.push(error.message);
       }
     }
+    // Used up for today: waiting will not help, so let the fixed rules answer now.
+    if (errors.some((message) => message.includes('per-day'))) throw new Error(errors.join(' | '));
     if (!errors.every((message) => message.includes('answered 429'))) break;
   }
   // A rejected key or request would fail here too, so only try it when busy or slow.

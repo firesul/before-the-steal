@@ -239,3 +239,28 @@ test('without AI, asking for a code or password is high risk however it is worde
     assert.equal((await respond(user(text), { analyseImpl: down })).level, 'high', text);
   }
 });
+
+test('without AI, a fake kidnapping is high risk and says to call the relative', async () => {
+  const down = async () => { throw new Error('down'); };
+  for (const [text, step] of [
+    ['alguien dijo que tiene secuestrado a mi primo, me dijo que le tengo que dar 2000 dlls', /^Llama a tu familiar/],
+    ['Me dicen que mi mamá está secuestrada y quieren dinero', /^Llama a tu familiar/],
+    ['They say they kidnapped my cousin and want 2000 dollars', /^Call your relative/],
+    ['A man says my daughter was kidnapped and I must pay', /^Call your relative/],
+  ]) {
+    const out = await respond(user(text), { analyseImpl: down });
+    assert.equal(out.level, 'high', text);
+    assert.match(out.steps[0], step, text);
+  }
+  for (const text of ['Mi primo me invitó a comer el domingo', 'Mi tía me mandó fotos del viaje', 'My cousin is coming on Tuesday']) {
+    assert.notEqual((await respond(user(text), { analyseImpl: down })).level, 'high', text);
+  }
+});
+
+test('OpenRouter: does not wait when the free quota for the day is used up', async () => {
+  let calls = 0;
+  const spent = async () => { calls += 1; return new Response('Rate limit exceeded: free-models-per-day', { status: 429 }); };
+  const sleep = async () => assert.fail('should not wait');
+  await assert.rejects(analyseOpenai(user('hola'), { service: 'openrouter', apiKey: 'k', fetchImpl: spent, sleep }), /per-day/);
+  assert.equal(calls, 2);
+});
