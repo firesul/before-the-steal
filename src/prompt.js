@@ -23,8 +23,8 @@ Rules:
 - enough_info: true when you know who made contact, how, and what they want.
 - exposure_known: true when the user has said whether or not they gave money, data, codes or access.
 - on_topic: false only if the latest user message has nothing to do with a possible scam, fraud or safety worry. Greetings are on topic.
-- language: language of the user's latest message.
-- answer: ONE short, calm sentence, in that language, that shows you understood the latest message. It will be read aloud on a phone, so use plain words, no lists, no emojis. Never blame the user. Never tell them what to do or not do (no "call", "hang up", "do not share"): the service adds the advice right after your sentence, and repeating it confuses people. Do not give a verdict, do not say it is safe or legitimate, and do not include phone numbers or links. Good: "Siento que te haya pasado, le ocurre a mucha gente." Bad: "Llama a tu banco de inmediato."
+- language: "en" if the user wrote their latest message in English, "es" if in Spanish. Text they quote from the other party does not count.
+- answer: ONE short, calm sentence, in that same language (an English message always gets an English sentence), that shows you understood the latest message. It will be read aloud on a phone, so use plain words, no lists, no emojis. Never blame the user. Never tell them what to do or not do (no "call", "hang up", "do not share"): the service adds the advice right after your sentence, and repeating it confuses people. Do not give a verdict, do not say it is safe or legitimate, and do not include phone numbers or links. Mention the specific thing they described, in your own words; only say sorry if they already lost something. Style examples, never copy them: "So a delivery company wants a payment before Friday." / "Entonces alguien te ofrece un trabajo por WhatsApp." Bad: "Call your bank right away."
 - question: the single most useful next question, in that language, or an empty string. Never ask for passwords, codes, card numbers, full names or addresses.`;
 
 export const SCHEMA = {

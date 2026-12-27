@@ -7,6 +7,7 @@ import { SIGNALS } from '../src/signals.js';
 import { respond, keepSupported, cleanAnswer } from '../src/agent.js';
 import { detectOffline } from '../src/rules.js';
 import { analyse } from '../src/gemini.js';
+import { analyse as analyseAny } from '../src/ai.js';
 import { analyse as analyseOpenai, SERVICES } from '../src/openai-style.js';
 
 const ai = (over = {}) => async () => ({
@@ -274,5 +275,40 @@ test('without AI, every example offered on the page is high risk', async () => {
   for (const text of examples) assert.equal((await respond(user(text), { analyseImpl: down })).level, 'high', text);
   for (const text of ['My package arrives tomorrow, I paid for it last week', 'Mi paquete llega mañana y ya lo pagué en la app']) {
     assert.notEqual((await respond(user(text), { analyseImpl: down })).level, 'high', text);
+  }
+});
+
+test('answers in the language of the user even if the AI gets it wrong', async () => {
+  const spanish = ai({ language: 'es', answer: 'Entiendo que recibiste ese mensaje.', question: '¿Quién te escribió?' });
+  const out = await respond(user('My dentist texted me to confirm my cleaning appointment on Tuesday'), { lang: 'en', analyseImpl: spanish });
+  assert.equal(out.lang, 'en');
+  assert.doesNotMatch(out.reply, /Entiendo|Quién/);
+  const late = await respond(user('Oh no, I already gave him the code'), { lang: 'en', analyseImpl: spanish });
+  assert.equal(late.lang, 'en');
+  assert.match(late.reply, /^This has strong signs|Call your bank now/);
+  const quoted = await respond(user('Me llegó esto, ¿qué hago? "Your account is locked, call the bank to pay the fee"'), { analyseImpl: spanish });
+  assert.equal(quoted.lang, 'es');
+  assert.match(quoted.reply, /Entiendo/);
+});
+
+test('when one AI provider is out of quota, the next one answers', async () => {
+  const names = ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY'];
+  const before = names.map((name) => process.env[name]);
+  try {
+    delete process.env.GEMINI_API_KEY;
+    process.env.GROQ_API_KEY = 'groq-key';
+    process.env.OPENROUTER_API_KEY = 'router-key';
+    const seen = [];
+    const fetchImpl = async (url, init) => {
+      seen.push([new URL(url).host, init.headers.Authorization]);
+      return url.includes('groq') ? new Response('quota', { status: 429 })
+        : Response.json({ choices: [{ message: { content: '{"language":"es"}' } }] });
+    };
+    assert.equal((await analyseAny(user('hola'), { fetchImpl })).language, 'es');
+    assert.deepEqual(seen.at(-1), ['openrouter.ai', 'Bearer router-key']);
+    assert.ok(seen.slice(0, -1).every(([host, auth]) => host === 'api.groq.com' && auth === 'Bearer groq-key'));
+    await assert.rejects(analyseAny(user('hola'), { fetchImpl: async () => new Response('no', { status: 401 }) }), /groq: .*openrouter: /);
+  } finally {
+    names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; });
   }
 });

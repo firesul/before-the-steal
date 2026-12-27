@@ -37,12 +37,21 @@ export const cleanAnswer = (text) => {
   return FORBIDDEN.some((p) => p.test(answer)) ? '' : answer;
 };
 
-const SPANISH_HINT = /[¿¡ñáéíóú]|\b(?:el|la|que|me|una?|de|por|banco|llam\w+|dinero|hola)\b/gi;
-const ENGLISH_HINT = /\b(?:the|they|my|a|an|to|is|was|called|bank|money|hello|hi|and)\b/gi;
+const SPANISH_HINT = /[¿¡ñáéíóú]|\b(?:el|la|los|las|le|lo|que|me|mi|tu|su|una?|de|del|en|es|y|ya|con|por|para|banco|llam\w+|dinero|hola)\b/gi;
+const ENGLISH_HINT = /\b(?:the|they|he|she|him|his|her|i|it|you|your|my|an|this|that|to|is|was|have|already|gave|got|for|from|with|of|called|bank|money|hello|hi|and)\b/gi;
 function guessLanguage(text, preferred) {
   const es = (text.match(SPANISH_HINT) ?? []).length;
   const en = (text.match(ENGLISH_HINT) ?? []).length;
   return es === en ? preferred : es > en ? 'es' : 'en';
+}
+
+/** The model sometimes gets the language wrong. Overrule it only when the text is clear. */
+function userLanguage(text, claimed) {
+  const es = (text.match(SPANISH_HINT) ?? []).length;
+  const en = (text.match(ENGLISH_HINT) ?? []).length;
+  if (claimed === 'es' && en >= 3 && es <= 1) return 'en';
+  if (claimed === 'en' && es >= 3 && en <= 1) return 'es';
+  return claimed;
 }
 
 /** The model sometimes answers in the other language: drop that sentence. */
@@ -65,7 +74,9 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
   let reading;
   try {
     const raw = await analyseImpl(transcript);
-    const language = raw.language === 'en' ? 'en' : 'es';
+    const claimed = raw.language === 'en' ? 'en' : 'es';
+    const language = userLanguage(userTexts.at(-1) ?? '', claimed);
+    const wording = (text) => (language === claimed ? inLanguage(cleanAnswer(text), language) : '');
     reading = {
       lang: language,
       onTopic: raw.on_topic !== false,
@@ -74,8 +85,8 @@ export async function respond(messages, { lang = 'es', state = {}, analyseImpl =
       exposureKnown: Boolean(raw.exposure_known),
       verifiedIndependently: Boolean(raw.verified_independently),
       enoughInfo: Boolean(raw.enough_info),
-      answer: inLanguage(cleanAnswer(raw.answer), language),
-      question: inLanguage(cleanAnswer(raw.question), language),
+      answer: wording(raw.answer),
+      question: wording(raw.question),
     };
   } catch (error) {
     console.error('[agent] AI unavailable, using offline rules:', error.message);
